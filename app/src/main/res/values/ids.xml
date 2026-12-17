@@ -510,6 +510,14 @@
   <item type="id" name="btn_emergencyDisableGifs" />
   <item type="id" name="btn_emergencyDisableCustomEmoji" />
   <item type="id" name="btn_emergencyDisableLinkPreviews" />
+  <item type="id" name="btn_emergencyDisableNetwork" />
+  <item type="id" name="btn_emergencyDisableWallpapers" />
+  <item type="id" name="btn_emergencyDisableChatPreviews" />
+  <item type="id" name="btn_emergencyBlockInlineBots" />
+  <item type="id" name="btn_emergencyTextOnly" />
+  <item type="id" name="btn_emergencyDisableStickerPanels" />
+  <item type="id" name="btn_emergencyDisableReactionAnimations" />
+  <item type="id" name="btn_emergencyDisableAutoplay" />
   <item type="id" name="btn_devices" />
   <item type="id" name="btn_notificationSettings" />
   <item type="id" name="btn_callSettings" />

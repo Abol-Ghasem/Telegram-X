@@ -89,6 +89,54 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
       R.string.EmergencyDisableLinkPreviews,
       R.string.EmergencyDisableLinkPreviewsInfo,
       Settings.KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableNetwork,
+      R.string.EmergencyDisableNetwork,
+      R.string.EmergencyDisableNetworkInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_NETWORK
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableWallpapers,
+      R.string.EmergencyDisableWallpapers,
+      R.string.EmergencyDisableWallpapersInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_WALLPAPERS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableChatPreviews,
+      R.string.EmergencyDisableChatPreviews,
+      R.string.EmergencyDisableChatPreviewsInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_CHAT_PREVIEWS
+    ),
+    new Switch(
+      R.id.btn_emergencyBlockInlineBots,
+      R.string.EmergencyBlockInlineBots,
+      R.string.EmergencyBlockInlineBotsInfo,
+      Settings.KEY_EMERGENCY_MODE_BLOCK_INLINE_BOTS
+    ),
+    new Switch(
+      R.id.btn_emergencyTextOnly,
+      R.string.EmergencyTextOnly,
+      R.string.EmergencyTextOnlyInfo,
+      Settings.KEY_EMERGENCY_MODE_TEXT_ONLY
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableStickerPanels,
+      R.string.EmergencyDisableStickerPanels,
+      R.string.EmergencyDisableStickerPanelsInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_STICKER_PANELS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableReactionAnimations,
+      R.string.EmergencyDisableReactionAnimations,
+      R.string.EmergencyDisableReactionAnimationsInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_REACTION_ANIMATIONS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableAutoplay,
+      R.string.EmergencyDisableAutoplay,
+      R.string.EmergencyDisableAutoplayInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY
     )
   };
 

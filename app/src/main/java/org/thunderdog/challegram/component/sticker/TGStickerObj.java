@@ -106,6 +106,14 @@ public class TGStickerObj {
     return EmergencyMode.isStickerHidden(sticker);
   }
 
+  /**
+   * @return whether Emergency Mode forbids the animated version of this object,
+   * i.e. reaction animations when only the reaction switch is on.
+   */
+  public boolean isAnimationBlockedByEmergencyMode () {
+    return EmergencyMode.isReactionAnimationsDisabled() && isCustomReaction();
+  }
+
   public boolean needGenericAnimation () {
     return isCustomReaction();
   }
@@ -238,7 +246,8 @@ public class TGStickerObj {
   }
 
   public boolean isAnimated () {
-    return sticker != null && Td.isAnimated(sticker.format);
+    // Emergency Mode: a reaction with its animation blocked is drawn as a static image
+    return sticker != null && Td.isAnimated(sticker.format) && !isAnimationBlockedByEmergencyMode();
   }
 
   public ImageFile getFullImage () {
@@ -265,7 +274,7 @@ public class TGStickerObj {
   }
 
   public GifFile getPreviewAnimation () {
-    if (EmergencyMode.isStickerHidden(sticker)) {
+    if (EmergencyMode.isStickerHidden(sticker) || isAnimationBlockedByEmergencyMode()) {
       // Emergency Mode: animations of stickers are never requested
       return null;
     }
@@ -279,7 +288,7 @@ public class TGStickerObj {
   }
 
   public GifFile getFullAnimation () {
-    if (EmergencyMode.isStickerHidden(sticker)) {
+    if (EmergencyMode.isStickerHidden(sticker) || isAnimationBlockedByEmergencyMode()) {
       return null;
     }
     if (fullAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null) {
@@ -291,7 +300,7 @@ public class TGStickerObj {
   }
 
   public GifFile getPremiumFullAnimation () {
-    if (EmergencyMode.isStickerHidden(sticker)) {
+    if (EmergencyMode.isStickerHidden(sticker) || isAnimationBlockedByEmergencyMode()) {
       return null;
     }
     if (premiumFullAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null && Td.isPremium(sticker)) {

@@ -366,6 +366,20 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
     setPreviewFile(animation.minithumbnail, animation.thumbnail);
     this.targetFile = animation.animation;
 
+    if (EmergencyMode.isAutoplayDisabled()) {
+      // Emergency Mode: the animation is never downloaded or played automatically,
+      // only its static preview is shown; tapping opens the viewer, which is user-initiated
+      this.targetGifFile = null;
+      this.contentWidth = animation.width;
+      this.contentHeight = animation.height;
+      if (contentWidth == 0 || contentHeight == 0) {
+        contentWidth = contentHeight = Screen.dp(100f);
+      }
+      this.fileProgress.setFile(targetFile, source != null ? source.getMessage(messageId) : null);
+      updateDuration();
+      return;
+    }
+
     this.targetGifFile = new GifFile(tdlib, animation);
     this.targetGifFile.setScaleType(ImageFile.CENTER_CROP);
     if (Math.max(animation.width, animation.height) > 1280) {

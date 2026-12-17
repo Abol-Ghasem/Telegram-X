@@ -11,6 +11,14 @@ and is applied instantly, without a restart:
 | **Disable GIFs and animations** | GIFs / animations are replaced with a blank rectangle. Their files, thumbnails and saved-animation list are never requested. |
 | **Disable custom & animated emoji** | Custom emoji (animated and static), emoji statuses and custom-emoji reactions are replaced with their Unicode counterpart. `GetCustomEmojiStickers` / `GetAnimatedEmoji` are never sent. |
 | **Disable link previews** | Outgoing messages are sent with `LinkPreviewOptions.isDisabled = true`, so the server never builds a preview. `GetLinkPreview`, `GetWebPageInstantView` and preview media of already received messages are dropped, and `TGWebPage` renders text only. |
+| **Offline mode** | Every TDLib client receives `NetworkTypeNone`, and the connection watcher reports "no network", so nothing is sent and no background task schedules network work. The real network type is remembered and restored when the switch is turned off. |
+| **Disable wallpapers & backgrounds** | Chat wallpapers and background patterns (including animated ones) are never downloaded; chats fall back to the plain theme color. |
+| **Disable chat list previews** | The chat list does not request anything to build message previews: no custom emoji, no reactions, no emoji statuses. |
+| **Block inline bots & inline search** | `GetInlineQueryResults` is answered with an empty result, so inline bots, inline sticker/GIF search and inline location search cost no traffic. |
+| **Text only mode** | No `ImageFile`/`GifFile` is downloaded at all — photos, sticker and video thumbnails, GIFs, avatars, wallpapers. It overrides every other content switch. |
+| **No sticker panel preloading** | The sticker/emoji panels do not fetch categories, trending, recent or favorite stickers, and panel search is disabled; packs are fetched only when opened. |
+| **Disable reactions & emoji statuses** | Reaction animations and emoji statuses are neither downloaded nor displayed: reactions fall back to their static image and the status disappears; the reaction/status pickers do not fetch custom emoji sets. |
+| **Disable autoplay of GIFs** | Animations are not downloaded or played automatically — only the static preview is shown; playing a GIF becomes a user action (open the viewer). |
 
 Implementation notes, the full call-site audit and the known limitations are below.
 
@@ -58,6 +66,9 @@ working without extra checks.
 | Custom & animated emoji | `GetCustomEmojiStickers`, `GetAnimatedEmoji`, `GetStickerSet` (a sticker set also carries custom emoji) |
 | GIFs | `GetSavedAnimations` |
 | Link previews | `GetLinkPreview`, `GetWebPageInstantView` |
+| Inline bots | `GetInlineQueryResults` (empty result) |
+| Sticker panels | `GetEmojiCategories`, `GetTrendingStickerSets`, `GetRecentStickers`, `GetFavoriteStickers`, `SearchStickers` |
+| Reactions & statuses | `GetCustomEmojiReactionAnimations`, `GetThemedEmojiStatuses`, `GetDefaultEmojiStatuses`, `GetRecentEmojiStatuses`, `GetInstalledStickerSets` (custom emoji only) |
 
 Because the interceptor is set on the client, it also protects code paths that call `client.send(...)`
 directly, bypassing `Tdlib.send(...)`.
@@ -148,6 +159,13 @@ the missing file:
 | GIF / animation | `MediaWrapper.setAnimation` (no target `GifFile`, no preview), `TGWebPage` for link-preview GIFs | blank rectangle in `MediaWrapper.draw`, `GifReceiver` placeholder elsewhere |
 | Custom emoji in text | `CustomEmojiSpanImpl.isCustomEmoji()` returns `false` → the span behaves like a regular emoji; `prepareCustomEmoji` never builds a `ComplexMediaItemCustomEmoji`; `TdlibEmojiManager.requestData` returns immediately | the Unicode `EmojiInfo` of the span (base `EmojiSpanImpl.drawEmoji`) |
 | Link preview | `MessagesController.takeOutputLinkPreviewOptions` returns `isDisabled = true`; `TGWebPage` skips `setBigPhoto`/`setSmallMedia`/`buildGif`; `helper/LinkPreview` never sends `GetLinkPreview` | site name / title / description only |
+| Chat wallpaper | `TGBackground` skips the document/preview/minithumbnail files; `WallpaperComponent` drops preview backgrounds | theme fill color |
+| Chat list preview | `ChatView.requestTextContent` / `requestEmojiStatus` / `requestReactionFiles` clear their receivers | plain text preview |
+| Reaction animation | `TGStickerObj.isAnimated()` is `false` for custom reactions, `getPreviewAnimation`/`getFullAnimation`/`getPremiumFullAnimation` return `null` | static sticker preview |
+| Emoji status | `EmojiStatusHelper.updateEmoji…` calls `clear()` before building the status | nothing (premium star only) |
+| Autoplay | `MediaWrapper.setAnimation` does not create `targetGifFile`, so `GifActor` never issues `DownloadFile` | static preview of the animation |
+| Offline mode | `TdlibManager.effectiveNetworkType` / `networkType()` / `resendNetworkType` / `onConnectionAwake` + `WatchDog` | the app behaves like a device without network |
+| Text only | `EmergencyMode.isDownloadBlocked` returns `true` for every kind → both loaders refuse every file | placeholders everywhere |
 
 Every switch is independent: custom emoji are stickers internally, but they are controlled by the
 custom-emoji switch only (`EmergencyMode.isStickerHidden` checks `TdApi.StickerTypeCustomEmoji`).

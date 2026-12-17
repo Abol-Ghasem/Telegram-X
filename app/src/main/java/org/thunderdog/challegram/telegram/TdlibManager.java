@@ -622,6 +622,10 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
 
   @Nullable
   TdApi.NetworkType networkType () {
+    if (EmergencyMode.isNetworkDisabled()) {
+      // Emergency Mode: offline mode hides the real network from TDLib
+      return new TdApi.NetworkTypeNone();
+    }
     if (networkType == null && Settings.instance().forceDisableNetwork()) {
       return new TdApi.NetworkTypeNone();
     }
@@ -798,9 +802,41 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   public void setNetworkType (TdApi.NetworkType networkType) {
     synchronized (networkTypeLock) {
       this.networkType = networkType;
+      final TdApi.NetworkType effective = effectiveNetworkType(networkType);
+      if (effective == null) {
+        return;
+      }
       for (TdlibAccount account : accounts) {
         if (account.hasTdlib(false)) {
-          account.tdlib.setNetworkType(networkType);
+          account.tdlib.setNetworkType(effective);
+        }
+      }
+    }
+  }
+
+  /**
+   * Emergency Mode: "Offline mode" hides the real network from TDLib,
+   * while the real network type is kept in {@link #networkType} to be restored later.
+   */
+  private static TdApi.NetworkType effectiveNetworkType (@Nullable TdApi.NetworkType networkType) {
+    if (EmergencyMode.isNetworkDisabled()) {
+      return new TdApi.NetworkTypeNone();
+    }
+    return networkType;
+  }
+
+  /**
+   * Emergency Mode: applies the offline switch to every running client without a restart.
+   */
+  public void applyEmergencyNetworkPolicy () {
+    synchronized (networkTypeLock) {
+      final TdApi.NetworkType effective = effectiveNetworkType(networkType);
+      if (effective == null) {
+        return;
+      }
+      for (TdlibAccount account : accounts) {
+        if (account.hasTdlib(false)) {
+          account.tdlib.setNetworkType(effective);
         }
       }
     }
@@ -808,6 +844,10 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
 
   void resendNetworkType (Tdlib tdlib) {
     synchronized (networkTypeLock) {
+      if (EmergencyMode.isNetworkDisabled()) {
+        tdlib.setNetworkType(new TdApi.NetworkTypeNone());
+        return;
+      }
       boolean hasNetwork = networkType != null &&
         networkType.getConstructor() != TdApi.NetworkTypeNone.CONSTRUCTOR;
       if (hasNetwork) {
@@ -835,9 +875,15 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   }
 
   public void onConnectionAwake () {
-    for (TdlibAccount account : accounts) {
-      if (account.tdlib != null) {
-        account.tdlib.resendNetworkTypeIfNeeded(networkType);
+    synchronized (networkTypeLock) {
+      final TdApi.NetworkType effective = effectiveNetworkType(networkType);
+      if (effective == null) {
+        return;
+      }
+      for (TdlibAccount account : accounts) {
+        if (account.tdlib != null) {
+          account.tdlib.resendNetworkTypeIfNeeded(effective);
+        }
       }
     }
   }

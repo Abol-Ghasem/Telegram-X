@@ -24,6 +24,7 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.data.TD;
@@ -106,6 +107,11 @@ public class EmojiStatusHelper implements Destroyable {
   }
 
   public void updateEmojiWithoutTdlib (boolean isPremium, @Nullable TdApi.Sticker sticker, TextColorSet textColorSet, int defaultStarIconId, int textSize) {
+    if (EmergencyMode.isReactionAnimationsDisabled()) {
+      // Emergency Mode: emoji statuses are neither requested nor displayed
+      clear();
+      return;
+    }
     emojiStatusDrawable = new EmojiStatusDrawable(parentView, sharedUsageId, isPremium, sticker, clickListenerToSet, textColorSet, defaultStarIconId, textSize);
     emojiStatusDrawable.ignoreDraw = ignoreDraw;
     invalidateEmojiStatusReceiver(null, null);
@@ -130,6 +136,11 @@ public class EmojiStatusHelper implements Destroyable {
   }
 
   public void updateEmoji (Tdlib tdlib, @Nullable TdApi.User user, TextColorSet textColorSet, int defaultStarIconId, int textSize) {
+    if (EmergencyMode.isReactionAnimationsDisabled()) {
+      // Emergency Mode: emoji statuses are neither requested nor displayed
+      clear();
+      return;
+    }
     if (user == null || !user.isPremium) {
       clear();
       return;

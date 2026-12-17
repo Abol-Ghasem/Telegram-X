@@ -24,6 +24,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.ImageFileLocal;
@@ -125,6 +126,10 @@ public class WallpaperComponent extends BaseComponent implements ClickHelper.Del
   }
 
   private void updateBackground (TdApi.Document document) {
+    if (EmergencyMode.isWallpapersDisabled()) {
+      // Emergency Mode: preview backgrounds are never downloaded
+      document = null;
+    }
     if (document != null) {
       if (document.minithumbnail != null) {
         imageFileMinithumbnail = new ImageFileLocal(document.minithumbnail);

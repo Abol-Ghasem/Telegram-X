@@ -21,6 +21,7 @@ import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.Client;
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.loader.ImageFile;
@@ -221,7 +222,8 @@ public class TGBackground {
     switch (type.getConstructor()) {
       case TdApi.BackgroundTypePattern.CONSTRUCTOR:
       case TdApi.BackgroundTypeWallpaper.CONSTRUCTOR: {
-        if (background.document != null) {
+        if (background.document != null && !EmergencyMode.isWallpapersDisabled()) {
+          // Emergency Mode: wallpapers are not downloaded, only the fill color is painted
           setTarget(new ImageFile(tdlib, background.document.document), blur);
           if (background.document.thumbnail != null)
             setPreview(TD.toImageFile(tdlib, background.document.thumbnail));
