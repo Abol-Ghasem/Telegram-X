@@ -171,7 +171,14 @@ The screen is fully data-driven, so no layout or adapter changes are needed.
 * Layer completeness: the audit above lists every `ImageFile`/`GifFile` creation that represents a profile
   photo, every `AvatarReceiver` entry point, the only `GetUserProfilePhotos` call, and every raw
   `DownloadFile` call that targets an avatar.
-* Runtime verification needs an APK and a device; see section 7.
+* Compile verification: the GitHub Actions workflow built the release APK for `arm64`
+  (`:app:assembleLatestRelease`, task graph of 239 tasks: Kotlin, Java, CMake/NDK, cargo/tlottie,
+  R8, packaging, signing) successfully on 2026-12-17
+  (run `50087129407`, artifact `telegram-x-emergency-mode-arm64-release`, 33 915 992 bytes).
+  The one compile error found by that build — an assigned parameter captured by a lambda in
+  `MediaCellView.requestImage` — was fixed in `bd1f04c`.
+* Runtime verification (zero download requests on a device) still needs the APK to be installed and
+  observed; see section 7 and the APK published on the Releases page.
 
 ## 7. Building the APK
 
