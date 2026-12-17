@@ -59,6 +59,7 @@ import org.thunderdog.challegram.component.attach.MediaToReplacePickerManager;
 import org.thunderdog.challegram.component.chat.TdlibSingleUnreadReactionsManager;
 import org.thunderdog.challegram.component.dialogs.ChatView;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.data.ContentPreview;
@@ -1861,7 +1862,26 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public <T extends TdApi.Object> void send (TdApi.Function<T> function, ResultHandler<T> handler) {
+    if (isBlockedByEmergencyMode(function)) {
+      return;
+    }
     send(client(), function, handler);
+  }
+
+  /**
+   * Emergency Mode: functions that exist only to fetch profile pictures
+   * are never sent to TDLib, whatever the caller.
+   * Other functions (including DownloadFile of non-avatar files) are not affected.
+   */
+  private static boolean isBlockedByEmergencyMode (TdApi.Function<?> function) {
+    if (!EmergencyMode.isProfilePhotosDisabled()) {
+      return false;
+    }
+    switch (function.getConstructor()) {
+      case TdApi.GetUserProfilePhotos.CONSTRUCTOR:
+        return true;
+    }
+    return false;
   }
 
   public <T extends TdApi.Object> void sendAll (TdApi.Function<T>[] functions, @NonNull ResultHandler<T> handler, @Nullable Runnable after) {
@@ -1946,6 +1966,9 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   }
 
   public boolean sendOptional (TdApi.Function<?> function, Client.ResultHandler handler) {
+    if (isBlockedByEmergencyMode(function)) {
+      return false;
+    }
     return performOptional(client -> client.send(function, handler), null);
   }
 
@@ -3167,11 +3190,14 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
   public @Nullable ImageFile chatAvatar (long chatId, @Px int size) {
     if (chatId == 0)
       return null;
+    if (EmergencyMode.isProfilePhotosDisabled())
+      return null;
     TdApi.Chat chat = chat(chatId);
     TdApi.ChatPhotoInfo photo = chat != null ? chat.photo : null;
     if (photo == null)
       return null;
     ImageFile avatarFile = new ImageFile(this, photo.small);
+    avatarFile.setIsAvatar(true);
     avatarFile.setSize(size);
     return avatarFile;
   }
@@ -11158,6 +11184,10 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
 
   @TdlibThread
   private void downloadMyProfilePhoto (TdApi.User user) {
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: even the own profile photo must not be downloaded
+      return;
+    }
     TdApi.ProfilePhoto newProfilePhoto = user != null ? user.profilePhoto : null;
     if (newProfilePhoto == null && myProfilePhoto == null)
       return;

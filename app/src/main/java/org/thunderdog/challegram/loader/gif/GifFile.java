@@ -51,6 +51,7 @@ public class GifFile {
   public static final int FLAG_UNIQUE = 1 << 3;
   public static final int FLAG_DECODE_LAST_FRAME = 1 << 4;
   public static final int FLAG_HIGH_PRIORITY_FOR_DECODE = 1 << 5;
+  public static final int FLAG_IS_AVATAR = 1 << 6;
 
   private static final String KEY_PREFIX_DEBUG = "debug_";
   private static final String KEY_PREFIX_UNIQUE_ID = "unique_";
@@ -232,6 +233,18 @@ public class GifFile {
 
   public void setHighPriorityForDecode () {
     flags = BitwiseUtils.setFlag(flags, FLAG_HIGH_PRIORITY_FOR_DECODE, true);
+  }
+
+  /**
+   * Marks this file as an animated profile picture, so the Emergency Mode kill-switch can block it
+   * without affecting stickers, emoji and other animations.
+   */
+  public void setIsAvatar (boolean isAvatar) {
+    this.flags = BitwiseUtils.setFlag(flags, FLAG_IS_AVATAR, isAvatar);
+  }
+
+  public boolean isAvatar () {
+    return BitwiseUtils.hasFlag(flags, FLAG_IS_AVATAR);
   }
 
   public boolean isHighPriorityForDecode () {

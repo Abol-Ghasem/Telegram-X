@@ -1,0 +1,306 @@
+name: Build APK
+
+# Builds a single-ABI APK of this fork, so the Emergency Mode changes can be
+# verified on a device without a local 5+ GB toolchain.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   TELEGRAM_API_ID    – API id from https://core.telegram.org/api/obtaining_api_id
+#   TELEGRAM_API_HASH  – API hash from the same page
+#
+# Optional secrets (used only for `release` builds):
+#   KEYSTORE_BASE64    – `base64 -w0 keystore.jks`
+#   KEYSTORE_PASSWORD  – keystore password
+#   KEY_ALIAS          – key alias inside the keystore
+#   KEY_PASSWORD       – password of that key
+#
+# If the API secrets are missing, the build falls back to the sample credentials
+# of local.properties.sample: the APK compiles and installs, but Telegram servers
+# will reject the login.
+#
+# If the keystore secrets are missing, `release` builds are signed with a
+# throwaway keystore generated right in the workflow. Such an APK cannot be
+# installed over the official Telegram X (different signature): uninstall the
+# existing app first (the `applicationId` is intentionally left unchanged).
+#
+# When a step fails, the tail of its log is posted as a comment on the commit,
+# because the raw logs of the job are not always reachable.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        type: choice
+        options: [ release, debug ]
+        default: release
+      abi:
+        description: 'Single ABI to build (arm64, arm32 or x64)'
+        type: choice
+        options: [ arm64, arm32, x64 ]
+        default: arm64
+  push:
+    branches:
+      - 'arena/**'
+    paths:
+      - 'app/src/**'
+      - 'version.properties'
+      - '.github/workflows/build-apk.yml'
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CI_LOG_DIR: /tmp/ci
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc 2>/dev/null || true
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+          fetch-depth: 1
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Rust
+        run: |
+          set -o pipefail
+          mkdir -p "$CI_LOG_DIR"
+          (
+            command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+            rustup --version
+            # version.rust of version.properties must be installed exactly, but if that version
+            # is not published anymore, the newest stable is a working fallback for this build.
+            if scripts/setup-rust.sh; then
+              echo "Pinned Rust toolchain installed"
+            else
+              echo "Pinned Rust toolchain is unavailable, falling back to the newest stable"
+              TARGETS=aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+              rustup toolchain install stable --profile minimal --component rust-src --target "$TARGETS"
+              # The build looks for toolchains/<version.rust>-<host>, so the toolchain must be
+              # installed by its version number, not by the "stable" channel alias.
+              NEW_VERSION="$(rustc +stable --version | cut -d ' ' -f 2)"
+              echo "Installing Rust $NEW_VERSION as a versioned toolchain"
+              rustup toolchain install "$NEW_VERSION" --profile minimal --component rust-src --target "$TARGETS"
+              sed -i "s/^version\.rust=.*/version.rust=${NEW_VERSION}/" version.properties
+            fi
+            RUST_VERSION="$(scripts/./read-property.sh version.properties version.rust)"
+            RUST_DIR="$(rustup show home)"
+            ls "$RUST_DIR/toolchains"
+            test -d "$(ls -d "$RUST_DIR"/toolchains/"$RUST_VERSION"-* | head -n 1)"
+            grep '^version.rust=' version.properties
+          ) 2>&1 | tee "$CI_LOG_DIR/rust.log"
+
+      - name: Set up Android SDK & NDK
+        run: |
+          set -o pipefail
+          (
+            # The preinstalled SDK lives in a root-owned directory (and is removed above),
+            # so a fresh one is unpacked into the writable home directory.
+            SDK="$HOME/android-sdk"
+            echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+            CMDLINE_VERSION="$(scripts/./read-property.sh version.properties version.cmdline_tools)"
+            BUILD_TOOLS="$(scripts/./read-property.sh version.properties version.build_tools)"
+            SDK_PACKAGE="$(scripts/./read-property.sh version.properties version.sdk_package)"
+            CMAKE_VERSION="$(scripts/./read-property.sh version.properties version.cmake)"
+            NDK_VERSION="$(scripts/./read-property.sh version.properties version.ndk_primary)"
+            mkdir -p "$SDK"
+            cd "$SDK"
+            if [ ! -d cmdline-tools/latest ]; then
+              wget -q -O cmdline-tools.zip \
+                "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_VERSION}_latest.zip"
+              unzip -q cmdline-tools.zip -d cmdline-tools
+              mv -f cmdline-tools/cmdline-tools cmdline-tools/latest
+            fi
+            # Pre-accept the licenses the build needs, then confirm them with sdkmanager.
+            # `yes` is killed by SIGPIPE as soon as sdkmanager stops reading, which pipefail
+            # would report as a failure of the whole step, so it is disabled around it.
+            mkdir -p licenses
+            printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' \
+              > licenses/android-sdk-license
+            printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n' \
+              > licenses/android-sdk-preview-license
+            set +o pipefail
+            yes | cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            cmdline-tools/latest/bin/sdkmanager --install \
+              "platforms;$SDK_PACKAGE" \
+              "build-tools;$BUILD_TOOLS" \
+              "ndk;$NDK_VERSION" \
+              "cmake;$CMAKE_VERSION"
+            echo "platforms: $SDK_PACKAGE, build-tools: $BUILD_TOOLS, ndk: $NDK_VERSION"
+          ) 2>&1 | tee "$CI_LOG_DIR/sdk.log"
+
+      - name: local.properties
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set -o pipefail
+          (
+            RUST_DIR="$(rustup show home)"
+            API_ID="${API_ID:-94575}"
+            API_HASH="${API_HASH:-a3406de8d171bb422bb6ddf3bbd800e2}"
+            cat > local.properties <<EOF
+          sdk.dir=$ANDROID_SDK_ROOT
+          rust.dir=$RUST_DIR
+          org.gradle.workers.max=4
+          app.id=org.thunderdog.challegram
+          app.name=Telegram X
+          app.download_url=https://telegram.org/dlx
+          app.sources_url=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}
+          telegram.api_id=$API_ID
+          telegram.api_hash=$API_HASH
+          EOF
+            sed -i 's/^ *//' local.properties
+            grep -v api_hash local.properties
+          ) 2>&1 | tee "$CI_LOG_DIR/properties.log"
+
+      - name: Keystore
+        if: ${{ inputs.build_type != 'debug' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          (
+            set -e
+            if [ -z "$KEYSTORE_BASE64" ]; then
+              echo "No keystore secret provided, generating a throwaway keystore"
+              keytool -genkeypair -v -keystore "$RUNNER_TEMP/throwaway.jks" \
+                -alias tgx -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass throwaway -keypass throwaway \
+                -dname "CN=Telegram X Emergency Mode Build, O=Fork, C=US"
+              KEYSTORE_PASSWORD=throwaway
+              KEY_ALIAS=tgx
+              KEY_PASSWORD=throwaway
+            else
+              echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/throwaway.jks"
+            fi
+            cat > "$RUNNER_TEMP/keystore.properties" <<EOF
+          keystore.file=$RUNNER_TEMP/throwaway.jks
+          keystore.password=$KEYSTORE_PASSWORD
+          key.alias=$KEY_ALIAS
+          key.password=$KEY_PASSWORD
+          EOF
+            sed -i 's/^ *//' "$RUNNER_TEMP/keystore.properties"
+            echo "keystore.file=$RUNNER_TEMP/keystore.properties" >> local.properties
+          ) 2>&1 | tee "$CI_LOG_DIR/keystore.log"
+
+      - name: Build
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          ABI: ${{ inputs.abi }}
+        run: |
+          set -o pipefail
+          BUILD_TYPE="${BUILD_TYPE:-release}"
+          ABI="${ABI:-arm64}"
+          SUFFIX="$(echo "${BUILD_TYPE:0:1}" | tr '[:lower:]' '[:upper:]')${BUILD_TYPE:1}"
+          GRADLE="./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.internal.http.connectionTimeout=60000 \
+            -Dorg.gradle.internal.http.socketTimeout=60000 \
+            -Pabi=${ABI} :app:assembleLatest${SUFFIX}"
+          attempt=1
+          while true; do
+            echo "=== Build attempt ${attempt} ==="
+            if ${GRADLE} 2>&1 | tee -a "$CI_LOG_DIR/build.log"; then
+              exit 0
+            fi
+            # Dependency resolution of the Maven Central / plugin portal mirrors is occasionally
+            # flaky on CI runners, so a network-only failure is retried before giving up.
+            if [ "${attempt}" -ge 3 ] || ! grep -qE \
+              'Could not resolve|Could not parse POM|ModuleVersionNotFound|Read timed out|Connection reset|Could not GET|Could not HEAD|Remote host terminated' \
+              "$CI_LOG_DIR/build.log"; then
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "Network failure, retrying in 45s"
+            sleep 45
+          done
+
+      - name: Collect APKs
+        if: success()
+        run: |
+          mkdir -p artifacts
+          find app/build/outputs/apk -name '*.apk' -exec cp {} artifacts/ \;
+          ls -l artifacts
+          sha256sum artifacts/*.apk | tee artifacts/SHA256SUMS.txt
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-x-emergency-mode-${{ inputs.abi || 'arm64' }}-${{ inputs.build_type || 'release' }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create release with the APK
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABI: ${{ inputs.abi || 'arm64' }}
+          GITHUB_BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="emergency-mode-${GITHUB_SHA:0:8}"
+          SUMS="$(cat artifacts/SHA256SUMS.txt)"
+          {
+            echo "Emergency Mode build of ${GITHUB_SHA:0:8} (branch ${GITHUB_BRANCH})."
+            echo
+            echo "Flavor: latest, ABI: ${ABI}, build type: release."
+            echo "applicationId: org.thunderdog.challegram (unchanged)."
+            echo
+            echo "Signed with a throwaway key, so uninstall the official Telegram X first:"
+            echo "the applicationId is unchanged, but the signature is not."
+            echo
+            echo '```'
+            echo "$SUMS"
+            echo '```'
+          } > /tmp/notes.md
+          gh release create "$TAG" artifacts/*.apk artifacts/SHA256SUMS.txt \
+            --title "Emergency Mode APK ${GITHUB_SHA:0:8}" --notes-file /tmp/notes.md --prerelease \
+            || gh release upload "$TAG" artifacts/*.apk artifacts/SHA256SUMS.txt --clobber
+          printf 'Build succeeded for %s\n\n%s\n' "$GITHUB_SHA" "$SUMS" > /tmp/body.txt
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -F body=@/tmp/body.txt > /dev/null || true
+
+      - name: Publish failure diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Build failed for ${GITHUB_SHA}"
+            for f in /tmp/ci/*.log; do
+              echo
+              echo "### ${f##*/}"
+              grep -n -E '^e: |^w: |error:|What went wrong|Execution failed for task|^FAILED|Caused by:|A problem occurred|> Task .*FAILED|^Could not|^Failed to|No space left|Killed' "$f" | head -120
+              echo "----- first lines -----"
+              head -n 40 "$f"
+              echo "----- last lines -----"
+              tail -n 25 "$f"
+            done
+          } | tail -c 55000 > /tmp/body.txt
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -F body=@/tmp/body.txt > /dev/null || true

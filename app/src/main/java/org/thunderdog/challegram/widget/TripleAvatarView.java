@@ -22,6 +22,7 @@ import android.view.View;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.ImageFile;
@@ -101,12 +102,13 @@ public class TripleAvatarView extends View implements Destroyable {
     if (users.length > index) {
       TdApi.User user = tdlib.chatUser(users[index]);
 
-      if (user == null || TD.isPhotoEmpty(user.profilePhoto)) {
+      if (user == null || TD.isPhotoEmpty(user.profilePhoto) || EmergencyMode.isProfilePhotosDisabled()) {
         placeholders[index] = new AvatarPlaceholder(AVATAR_SIZE / 2f, new AvatarPlaceholder.Metadata(tdlib.cache().userAccentColor(user), TD.getLetters(user)), null);
         receiver.requestFile(null);
       } else {
         placeholders[index] = null;
         ImageFile chatAvatar = new ImageFile(tdlib, user.profilePhoto.small);
+        chatAvatar.setIsAvatar(true);
         chatAvatar.setSize(ChatView.getDefaultAvatarCacheSize());
         receiver.requestFile(chatAvatar);
       }

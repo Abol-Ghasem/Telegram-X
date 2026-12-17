@@ -26,6 +26,7 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
@@ -403,7 +404,8 @@ public class PageBlockRichText extends PageBlock {
     this.needAvatar = true;
     TdApi.PhotoSize size = Td.findSmallest(embeddedPost.authorPhoto);
     accentColor = context.tdlib().accentColorForString(embeddedPost.author);
-    if (size != null) {
+    // Emergency Mode: the author photo is a profile photo, so only the colored circle is drawn
+    if (size != null && !EmergencyMode.isProfilePhotosDisabled()) {
       if (embeddedPost.authorPhoto.minithumbnail != null) {
         avatarMiniThumbnail = new ImageFileLocal(embeddedPost.authorPhoto.minithumbnail);
       } else {

@@ -22,6 +22,7 @@ import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.chat.MessageView;
 import org.thunderdog.challegram.component.chat.MessagesManager;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.ImageReceiver;
 import org.thunderdog.challegram.loader.Receiver;
@@ -117,10 +118,11 @@ public class TGMessageContact extends TGMessage implements TdlibCache.UserDataCh
   }
 
   private void buildAvatar () {
-    if (user == null || TD.isPhotoEmpty(user.profilePhoto)) {
+    if (user == null || TD.isPhotoEmpty(user.profilePhoto) || EmergencyMode.isProfilePhotosDisabled()) {
       avatar = null;
     } else {
       avatar = new ImageFile(tdlib, user.profilePhoto.small);
+      avatar.setIsAvatar(true);
       avatar.setSize(avatarSize);
     }
   }

@@ -23,6 +23,7 @@ import androidx.collection.ArraySet;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.Log;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.telegram.Tdlib;
 
 import java.util.ArrayList;
@@ -109,6 +110,10 @@ public class GifBridge {
   }
 
   public void requestFile (GifFile file, GifWatcherReference reference) {
+    if (file != null && file.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: animated avatars must never turn into gif actors or DownloadFile requests
+      return;
+    }
     if (thread != Thread.currentThread()) {
       thread.requestFile(file, reference);
       return;

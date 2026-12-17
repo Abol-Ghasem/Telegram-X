@@ -234,6 +234,7 @@
   <item type="id" name="controller_passwordRecovery" />
 
   <item type="id" name="controller_chatSettings" />
+  <item type="id" name="controller_emergencyMode" />
   <item type="id" name="controller_privacySettings" />
   <item type="id" name="controller_sessions" />
   <item type="id" name="controller_websites" />
@@ -503,6 +504,8 @@
   <item type="id" name="btn_openDirectMessages" />
   <item type="id" name="btn_restartTdlib" />
   <item type="id" name="btn_chatSettings" />
+  <item type="id" name="btn_emergencyMode" />
+  <item type="id" name="btn_emergencyDisableProfilePhotos" />
   <item type="id" name="btn_devices" />
   <item type="id" name="btn_notificationSettings" />
   <item type="id" name="btn_callSettings" />

@@ -27,6 +27,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.dialogs.ChatView;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.ImageFile;
@@ -645,12 +646,16 @@ public class TdlibAccount implements Comparable<TdlibAccount>, TdlibProvider {
   }
 
   public ImageFile getAvatarFile (boolean big) {
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      return null;
+    }
     DisplayInformation info = getDisplayInformation();
     String path = info != null ? info.getProfilePhotoPath(big) : null;
     if (!StringUtils.isEmpty(path)) {
       ImageFile avatarFile = big ? avatarBigFile : avatarSmallFile;
       if (!(avatarFile instanceof ImageFileLocal) || !StringUtils.equalsOrBothEmpty(((ImageFileLocal) avatarFile).getPath(), path)) {
         avatarFile = new ImageFileLocal(path);
+        avatarFile.setIsAvatar(true);
         if (!big) {
           avatarFile.setSize(ChatView.getDefaultAvatarCacheSize());
         }

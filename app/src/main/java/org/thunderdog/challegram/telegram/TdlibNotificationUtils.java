@@ -45,6 +45,7 @@ import org.thunderdog.challegram.TDLib;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.config.Device;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.ImageCache;
@@ -213,6 +214,10 @@ public class TdlibNotificationUtils {
     TdlibAccentColor accentColor, Letters letters, boolean allowSyncDownload,
     boolean allowDownload) {
     boolean fileLoaded = false;
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: no avatar must be downloaded or displayed in notifications & shortcuts
+      rawFile = null;
+    }
     if (rawFile != null) {
       tdlib.files().syncFile(rawFile, null, 500);
       fileLoaded = TD.isFileLoadedAndExists(rawFile);
@@ -250,6 +255,7 @@ public class TdlibNotificationUtils {
     Bitmap avatarBitmap = null;
     if (fileLoaded) {
       ImageFile file = new ImageFile(tdlib, rawFile);
+      file.setIsAvatar(true);
       file.setSize(size);
       avatarBitmap = ImageCache.instance().getBitmap(file);
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && avatarBitmap != null) {

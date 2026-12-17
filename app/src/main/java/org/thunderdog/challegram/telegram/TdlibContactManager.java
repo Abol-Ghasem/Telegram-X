@@ -37,6 +37,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
@@ -421,7 +422,7 @@ public class TdlibContactManager implements CleanupStartupDelegate {
             ArrayList<TdApi.User> result = tdlib.cache().users(userIds);
             Collections.sort(result, tdlib.userComparator());
             userIds = new long[Math.min(5, result.size())];
-            boolean needDownload = hasAvatarExpectors();
+            boolean needDownload = hasAvatarExpectors() && !EmergencyMode.isProfilePhotosDisabled();
             for (int i = 0; i < userIds.length; i++) {
               TdApi.User user = result.get(i);
               userIds[i] = user.id;

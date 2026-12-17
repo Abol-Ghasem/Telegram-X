@@ -22,6 +22,7 @@ import androidx.collection.ArraySet;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibAccount;
@@ -74,6 +75,10 @@ public class ImageLoader {
   }
 
   public void requestFile (final ImageFile file, WatcherReference reference) {
+    if (file != null && file.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: avatars must never turn into image actors or DownloadFile requests
+      return;
+    }
     if (Thread.currentThread() != thread) {
       thread.request(file, reference);
       return;
@@ -232,6 +237,61 @@ public class ImageLoader {
                 tdlib.send(new TdApi.CancelDownloadFile(file.getId(), file.isCancellationOnlyPending()), tdlib.typedOkHandler());
               }
             }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Emergency Mode: drops every avatar that is being loaded,
+   * cancels its TDLib download and makes the receivers display the placeholder instead.
+   */
+  public void cancelAvatarDownloads () {
+    if (Thread.currentThread() != thread) {
+      thread.cancelAvatarDownloads();
+      return;
+    }
+    synchronized (watchers) {
+      ArrayList<String> itemsToRemove = null;
+      for (Map.Entry<String, ImageWatchers> entry : watchers.entrySet()) {
+        if (entry.getValue().getFile().isAvatar()) {
+          if (itemsToRemove == null) {
+            itemsToRemove = new ArrayList<>();
+          }
+          itemsToRemove.add(entry.getKey());
+        }
+      }
+      if (itemsToRemove == null) {
+        return;
+      }
+      for (String item : itemsToRemove) {
+        ImageWatchers record = watchers.remove(item);
+        if (record == null) {
+          continue;
+        }
+        record.getActor().cancel();
+
+        for (WatcherReference reference : record.getWatchers()) {
+          reference.imageLoaded(record.getFile(), false, null);
+        }
+
+        final ImageFile file = record.getFile();
+        final Tdlib tdlib = file.tdlib();
+        if (tdlib == null) {
+          continue;
+        }
+        final boolean isPersistent = file instanceof ImageFileRemote;
+        final String cacheKey = file.getFileLoadKey();
+        final ArrayList<String> actors = workers.get(cacheKey);
+        if (actors != null && actors.remove(item) && actors.isEmpty()) {
+          workers.remove(cacheKey);
+          if (isPersistent && ((ImageFileRemote) file).isRemoteFileReady()) {
+            workers.remove(ImageFile.getFileLoadKey(tdlib, file.getId()));
+          }
+          if (!isPersistent) {
+            // Cancels both downloading and still queued avatar downloads
+            tdlib.send(new TdApi.CancelDownloadFile(file.getId(), false), tdlib.typedOkHandler());
           }
         }
       }

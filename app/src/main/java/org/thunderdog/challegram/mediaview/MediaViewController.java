@@ -72,6 +72,7 @@ import org.thunderdog.challegram.component.chat.InputView;
 import org.thunderdog.challegram.component.preview.FlingDetector;
 import org.thunderdog.challegram.component.sticker.TGStickerObj;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.core.Media;
 import org.thunderdog.challegram.data.InlineResult;
@@ -2358,6 +2359,10 @@ public class MediaViewController extends ViewController<MediaViewController.Args
         break;
       }
       case MODE_PROFILE: {
+        if (EmergencyMode.isProfilePhotosDisabled()) {
+          // Emergency Mode: never ask for a list of profile photos
+          return;
+        }
         long userId = Td.getSenderUserId(stack.getCurrent().getSourceSender());
         if (!loadedInitialChunk || (edgeReached && isEnd) || stack.getCurrentIndex() <= stack.getCurrentSize() - LOAD_THRESHOLD) {
           isLoading = true;
@@ -8589,7 +8594,7 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   public static void openFromProfile (ViewController<?> context, TdApi.User user, MediaCollectorDelegate delegate) {
-    if (context.isStackLocked()) {
+    if (context.isStackLocked() || EmergencyMode.isProfilePhotosDisabled()) {
       return;
     }
 
@@ -8611,6 +8616,9 @@ public class MediaViewController extends ViewController<MediaViewController.Args
   }
 
   public static void openFromChat (ViewController<?> context, TdApi.Chat chat, MediaCollectorDelegate delegate) {
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      return;
+    }
     if (ChatId.isUserChat(chat.id)) {
       openFromProfile(context, context.tdlib().chatUser(chat.id), delegate);
       return;

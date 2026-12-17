@@ -1,0 +1,201 @@
+# Emergency Mode
+
+Emergency Mode is a screen with kill-switches that make Telegram X stop doing something.
+The first (and so far only) switch is **Disable profile photos**:
+
+> Never request or display profile pictures. Avatars show initials only.
+
+The switch lives in **Settings → Emergency Mode**.
+
+Implementation notes, the full call-site audit and the known limitations are below.
+
+---
+
+## 1. State & hot path
+
+| Piece | Location |
+| --- | --- |
+| Persisted keys | `Settings.KEY_EMERGENCY_MODE_DISABLE_PROFILE_PHOTOS` (`unsorted/Settings.java`) |
+| Cached flags | `EmergencyMode.flags` — one `static volatile int`, one bit per switch |
+| Public API | `config/EmergencyMode.java` — `isProfilePhotosDisabled()`, `isEnabled(key)`, `setEnabled(key, value)` |
+| Restore | `Settings.init()` → `EmergencyMode.restore(this)` right after the database is opened |
+| Screen | `ui/EmergencyModeController.java` (`R.id.controller_emergencyMode`) |
+
+* Checking a switch is a volatile read + bit test, no `Settings`/LevelDB access.
+* `setEnabled` writes the cached flag **first** (so every thread sees the new state immediately),
+  then persists via `Settings.instance().putBoolean(key, value)`, then applies the change on the UI thread.
+* Persistence uses the ordinary boolean mechanism of `Settings` (the same one as every other checkbox).
+* Unknown keys are programming errors and throw `IllegalArgumentException`, so a switch can never be
+  "enabled" without an implementation behind it.
+
+The persisted state is restored before any avatar can be requested: `Settings` is opened during
+`TG` initialisation, before accounts are loaded and before any controller is created.
+
+---
+
+## 2. Enforcement layers
+
+Defense in depth — a missed call site on one layer is still caught by the next one. Layers are listed
+from the narrowest common path (root) to the leaves.
+
+### Layer 1 — loader (root): `ImageLoader` / `GifBridge`
+
+* Every avatar `ImageFile`/`GifFile` is marked with `setIsAvatar(true)` at creation
+  (`ImageFile.FLAG_IS_AVATAR`, `GifFile.FLAG_IS_AVATAR`).
+* `ImageLoader.requestFile(...)` returns **before** any actor, watcher, `DownloadFile` or worker entry is
+  created when the file is an avatar and the switch is on. Since `ImageThread`, `downloadFilePersistent`,
+  `ImageActor` and `GifActor` are only reachable through `requestFile`, no avatar download request can be
+  created or queued while the switch is on — no matter which screen asks for it.
+* `GifBridge.requestFile(...)` does the same for animated chat photos (the `.tgs`/`.webm` avatar animations).
+
+### Layer 2 — avatar file factories
+
+Every place that turns a `ProfilePhoto`/`ChatPhotoInfo`/`User`/`Chat` into an `ImageFile` returns
+`null` when the switch is on, so callers fall back to their existing "no photo" branch
+(colored initials placeholder):
+
+| Factory | File |
+| --- | --- |
+| `TD.getAvatar(Tdlib, User/ProfilePhoto/Chat/ChatPhotoInfo)` | `data/TD.java` |
+| `Tdlib.chatAvatar(...)` | `telegram/Tdlib.java` |
+| `TdlibCache.userAvatar(...)` | `telegram/TdlibCache.java` |
+| `TdlibAccount.getAvatarFile(...)` (account switcher, own avatar) | `telegram/TdlibAccount.java` |
+| `DoubleTextWrapper.setPhoto(...)` (chat/member/contact rows) | `data/DoubleTextWrapper.java` |
+| `TGUser.imageFile` | `data/TGUser.java` |
+| `UserContext.imageFile` | `data/UserContext.java` |
+| `TGMessageContact.avatar` (contact cards in messages) | `data/TGMessageContact.java` |
+| `TGStorageStats.avatarFile` (storage usage rows) | `data/TGStorageStats.java` |
+| `TripleAvatarView` (multi-user headers) | `widget/TripleAvatarView.java` |
+| `AvatarView.setPhoto(...)` (call screen, profile overlay, chat sender button) | `widget/AvatarView.java` |
+| `PageBlockRichText` embedded-post author photo | `data/PageBlockRichText.java` |
+| `MediaItem` profile photo / chat photo viewers | `mediaview/data/MediaItem.java` |
+| `MediaCellView.requestImage(...)` (media viewer cells) | `mediaview/MediaCellView.java` |
+
+### Layer 3 — `AvatarReceiver`
+
+`AvatarReceiver.requestResources(...)` short-circuits into `requestEmergencyPlaceholder()` when the switch
+is on: it never creates an `ImageFile`/`GifFile`, never requests a photo list, never asks for the full
+`ProfilePhoto` (which is only fetched to download the big photo) and never touches the mini-thumbnail.
+It renders exactly the same placeholder an account without a photo would render.
+
+This single choke point covers every avatar surface that is drawn through `ComplexReceiver`:
+chat list, chat header, message avatars, contacts/search/member lists, forwards/replies, reaction and
+poll-voter avatars, share sheet, account switcher, group calls, profile screens, media viewer avatars.
+
+Note: the profile-photo gallery (`MediaViewController` `MODE_PROFILE`) is not opened and its
+`GetUserProfilePhotos` request is blocked — see layer 4.
+
+### Layer 4 — TDLib request wrapper
+
+`Tdlib.send` / `Tdlib.sendOptional` drop `TdApi.GetUserProfilePhotos` (the only app-side call that exists
+solely to fetch profile pictures) when the switch is on. `MediaViewController.loadChunk` also returns early
+for `MODE_PROFILE`, and `openFromProfile`/`openFromChat` refuse to open the photo viewer.
+
+Everything else — including `DownloadFile` of message media, stickers, GIFs, files — is **not** blocked
+here: the switch must never affect non-avatar downloads.
+
+`Tdlib.downloadMyProfilePhoto` (own avatar pre-download) and `TdlibContactManager`'s "registered contacts"
+avatar pre-download (the only raw `DownloadFile` calls for avatars outside the loader) are guarded too.
+
+### Layer 5 — notifications & shortcuts
+
+`TdlibNotificationUtils.buildLargeIcon(...)` nulls the avatar file and never calls `syncFile`/`DownloadFile`
+when the switch is on, so notification large icons, `Person` icons, call notifications and launcher/Direct
+Share shortcuts get the colored initials icon. `TdlibNotificationStyle` passes `null` avatar files instead of
+`user.profilePhoto.small` / `chat.photo.small` as well.
+
+---
+
+## 3. Live toggle (no restart)
+
+`EmergencyMode.setEnabled` → `apply()` on the UI thread:
+
+1. `AvatarReceiver.invalidateAll()` — every avatar receiver in the process (weak set) re-runs
+   `requestResources`, which either requests the placeholder (switch on) or requests the real files again
+   (switch off). Cancelling the receiver's `ComplexReceiver` cancels queued & in-flight avatar actors.
+2. `AvatarView.invalidateAll()` — views that cache their own `ImageFile` (call screen, profile overlay,
+   chat sender button, account header) re-request their avatar through the same factories.
+3. `ImageLoader.cancelAvatarDownloads()` (switch on only) — drops every avatar actor that survived,
+   cancels its TDLib download (`CancelDownloadFile`) and notifies its watchers, so nothing keeps downloading
+   in the background.
+
+No disk cache is deleted: turning the switch off shows the cached photos immediately, and turning it on
+leaves the files on disk for later.
+
+Surfaces that are rebuilt from scratch when their data changes (chat list rows, `DoubleTextWrapper`-based
+lists, `TripleAvatarView`, `MediaItem`) pick up the new state on their next bind; they never download while
+the switch is on because the loader and the factories check the flag at request time.
+
+---
+
+## 4. Decisions & edge cases
+
+* **Animated profile photos** (`.tgs`/`.webm` chat photo animations) are treated as profile photos and are
+  blocked (layer 1 + `AvatarReceiver`).
+* **Stickers and emoji** are *not* profile photos: custom-emoji/sticker rendering is untouched, and
+  "user uploaded his own photo" flows (avatar picker, `EditProfileController`, `AvatarPickerManager`) are
+  untouched, because uploading is not a request for somebody else's photo. A preview of the photo being
+  uploaded is shown only inside the picker that the user opened himself.
+* **Profile photo mini-thumbnails** are suppressed as well (they are part of the photo, and the switch says
+  "always colored-initials placeholder even if a cached/minithumbnail exists").
+* **Message media, web page photos, article images, wallpapers, stickers, GIFs** are not affected — the
+  switch is about profile pictures only.
+* **Own profile photo** is hidden like any other avatar (it is a profile picture); it just is not
+  re-downloaded.
+* **Already running downloads** are cancelled on toggle-on (`CancelDownloadFile`); files already on disk are
+  kept.
+* **Group/channel avatars** (`ChatPhotoInfo`) are covered exactly like user avatars.
+* **Account switcher / own account row** uses `TdlibAccount.getAvatarFile`, gated at the factory, and its
+  placeholder comes from `TdlibAccount.getAvatarPlaceholderMetadata()`.
+
+---
+
+## 5. Adding a new switch
+
+1. Add the key constant in `unsorted/Settings.java` (`KEY_EMERGENCY_MODE_...`).
+2. Append it to `EmergencyMode.KEYS` (order must never change; append only) and expose an
+   `isXxx()` accessor that reads the cached flag.
+3. Check it from the hot path(s) — one place at the narrowest common path is better than many.
+4. Add the strings to `app/src/main/res/values/strings.xml` and the ids to `res/values/ids.xml`.
+5. Add one `EmergencyModeController.Switch(id, titleRes, subtitleRes, settingsKey)` entry to `SWITCHES`.
+
+The screen is fully data-driven, so no layout or adapter changes are needed.
+
+---
+
+## 6. Verification
+
+* Static: all touched files parse (`javalang`); the only parse failures are 4 files that already fail on
+  `main` because the parser does not support Java 17 `instanceof` patterns (`TD.java`, `MediaItem.java`,
+  `Tdlib.java`, `TdlibNotificationUtils.java`).
+* Layer completeness: the audit above lists every `ImageFile`/`GifFile` creation that represents a profile
+  photo, every `AvatarReceiver` entry point, the only `GetUserProfilePhotos` call, and every raw
+  `DownloadFile` call that targets an avatar.
+* Compile verification: the GitHub Actions workflow built the release APK for `arm64`
+  (`:app:assembleLatestRelease`, task graph of 239 tasks: Kotlin, Java, CMake/NDK, cargo/tlottie,
+  R8, packaging, signing) successfully on 2026-12-17
+  (run `50087129407`, artifact `telegram-x-emergency-mode-arm64-release`, 33 915 992 bytes).
+  The one compile error found by that build — an assigned parameter captured by a lambda in
+  `MediaCellView.requestImage` — was fixed in `bd1f04c`.
+* Runtime verification (zero download requests on a device) still needs the APK to be installed and
+  observed; see section 7 and the APK published on the Releases page.
+
+## 7. Building the APK
+
+The repository needs a full Android SDK + NDK + Rust toolchain and >5 GB of disk, so the CI workflow
+`.github/workflows/build-apk.yml` builds a single-ABI APK:
+
+1. Push the branch (`arena/**` branches build automatically) or run the workflow manually
+   (*Actions → Build APK → Run workflow*), choosing `release`/`debug` and the ABI.
+2. Add repository secrets (Settings → Secrets and variables → Actions):
+   * `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` — required for an APK that can actually log in.
+   * optionally `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` to sign with your own
+     keystore. Without them the workflow generates a throwaway keystore.
+3. Download the APK from the *Releases* page (the workflow publishes
+   `emergency-mode-<commit>` with the APK and `SHA256SUMS.txt`) or from the run's artifacts.
+4. Install: `adb install -r telegram-x-*.apk`, after uninstalling the official Telegram X if it is
+   installed (different signing key, same `applicationId`).
+
+The `applicationId` is intentionally **not** changed (`org.thunderdog.challegram`): Firebase/push keep
+working, but the APK is signed with a different key than the official Telegram X, so the official app must be
+uninstalled before installing this build (the same is true for any fork build).

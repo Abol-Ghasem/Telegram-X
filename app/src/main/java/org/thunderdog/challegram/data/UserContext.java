@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibAccentColor;
@@ -71,14 +72,16 @@ public class UserContext {
     this.user = user;
     this.fullName = TD.getUserName(user.firstName, user.lastName);
     this.accentColor = tdlib.cache().userAccentColor(user);
-    if (user.profilePhoto != null) {
+    if (user.profilePhoto != null && !EmergencyMode.isProfilePhotosDisabled()) {
       if (imageFile == null || imageFile.getId() != user.profilePhoto.small.id) {
         this.imageFile = new ImageFile(tdlib, user.profilePhoto.small);
+        this.imageFile.setIsAvatar(true);
         this.imageFile.setSize(ChatView.getDefaultAvatarCacheSize());
       } else {
         this.imageFile.getFile().local.path = user.profilePhoto.small.local.path;
       }
     } else {
+      this.imageFile = null;
       this.letters = TD.getLetters(user);
     }
   }

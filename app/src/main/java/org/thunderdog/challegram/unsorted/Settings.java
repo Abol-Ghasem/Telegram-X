@@ -41,6 +41,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.config.Device;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.BiometricAuthentication;
 import org.thunderdog.challegram.core.Lang;
@@ -306,6 +307,10 @@ public class Settings {
   private static final String KEY_UTILITY_FEATURES = "debug_features";
   private static final String KEY_COLOR_FORMAT = "settings_color_format";
   private static final String KEY_PREFERRED_PLAYBACK_MODE = "preferred_audio_mode";
+
+  // Emergency Mode: one key per switch, see EmergencyMode
+  public static final String KEY_EMERGENCY_MODE_DISABLE_PROFILE_PHOTOS = "settings_emergency_disable_profile_photos";
+
   public static final String KEY_LOG_SETTINGS = "log_settings";
   public static final String KEY_LOG_LEVEL = "log_level";
   public static final String KEY_LOG_TAGS = "log_tags";
@@ -925,6 +930,7 @@ public class Settings {
     Log.i("Opened database in %dms", SystemClock.uptimeMillis() - ms);
     checkPendingPasscodeLocks();
     applyLogSettings(true);
+    EmergencyMode.restore(this);
   }
 
   public void forceRevokeAllFeaturePrompts () {

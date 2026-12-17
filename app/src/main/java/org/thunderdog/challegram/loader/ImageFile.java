@@ -74,6 +74,7 @@ public class ImageFile {
   private static final int FLAG_NEED_PALETTE = 1 << 17;
   private static final int FLAG_IS_VECTOR = 1 << 18;
   private static final int FLAG_IS_CONTENT_URI = 1 << 19;
+  private static final int FLAG_IS_AVATAR = 1 << 20;
 
   protected TdApi.File file;
 
@@ -164,6 +165,18 @@ public class ImageFile {
 
   public void setDecodeSquare (boolean enabled) {
     this.flags = BitwiseUtils.setFlag(flags, FLAG_DECODE_SQUARE, enabled);
+  }
+
+  /**
+   * Marks this file as a profile picture, so the Emergency Mode kill-switch can block it
+   * without affecting any other kind of media.
+   */
+  public void setIsAvatar (boolean isAvatar) {
+    this.flags = BitwiseUtils.setFlag(flags, FLAG_IS_AVATAR, isAvatar);
+  }
+
+  public boolean isAvatar () {
+    return (flags & FLAG_IS_AVATAR) != 0;
   }
 
   public void setNeedCancellation (boolean onlyPending) {

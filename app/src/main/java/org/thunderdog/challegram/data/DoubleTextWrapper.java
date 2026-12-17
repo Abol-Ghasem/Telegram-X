@@ -28,6 +28,7 @@ import androidx.annotation.Nullable;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.AvatarReceiver;
 import org.thunderdog.challegram.loader.ComplexReceiver;
@@ -241,11 +242,16 @@ public class DoubleTextWrapper implements MessageSourceProvider, UserProvider, T
   }
 
   private void setPhoto (@Nullable TdApi.File file) {
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: avatars show initials only
+      file = null;
+    }
     final int currentFileId = avatarFile != null ? avatarFile.getId() : 0;
     final int newFileId = file != null ? file.id : 0;
     if (currentFileId != newFileId) {
       if (file != null) {
         this.avatarFile = new ImageFile(tdlib, file);
+        this.avatarFile.setIsAvatar(true);
         this.avatarFile.setSize(ChatView.getDefaultAvatarCacheSize());
       } else {
         this.avatarFile = null;

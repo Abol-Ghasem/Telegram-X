@@ -6115,5 +6115,7 @@
   <string name="ReminderAddPasskeyHide">Hide Suggestion</string>
   <string name="error_PASSKEY_ORIGIN_MISMATCH">This build of Telegram X can\'t use passkeys.</string>
   <string name="error_PASSKEY_CREDENTIAL_NOT_FOUND">This passkey was deleted from your account.</string>
-
+  <string name="EmergencyMode">Emergency Mode</string>
+  <string name="EmergencyDisableProfilePhotos">Disable profile photos</string>
+  <string name="EmergencyDisableProfilePhotosInfo">Never request or display profile pictures. Avatars show initials only.</string>
 </resources>
