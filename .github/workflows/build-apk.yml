@@ -124,8 +124,18 @@ jobs:
               unzip -q cmdline-tools.zip -d cmdline-tools
               mv -f cmdline-tools/cmdline-tools cmdline-tools/latest
             fi
-            yes | cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-            yes | cmdline-tools/latest/bin/sdkmanager --install \
+            # Pre-accept the licenses the build needs, then confirm them with sdkmanager.
+            # `yes` is killed by SIGPIPE as soon as sdkmanager stops reading, which pipefail
+            # would report as a failure of the whole step, so it is disabled around it.
+            mkdir -p licenses
+            printf '\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n' \
+              > licenses/android-sdk-license
+            printf '\n84831b9409646a918e30573bab4c9c91346d8abd\n' \
+              > licenses/android-sdk-preview-license
+            set +o pipefail
+            yes | cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            cmdline-tools/latest/bin/sdkmanager --install \
               "platforms;$SDK_PACKAGE" \
               "build-tools;$BUILD_TOOLS" \
               "ndk;$NDK_VERSION" \
