@@ -48,6 +48,7 @@ import org.thunderdog.challegram.TDLib;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.config.Device;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.filegen.GenerationInfo;
@@ -916,8 +917,15 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
     }
     return buildPerson(context, chatId, isSelfChat, isGroupChat, isChannel, id, TD.isBot(user),
       name, TD.getLetters(user), context.tdlib().cache().userAccentColor(user),
-      user.profilePhoto != null ? user.profilePhoto.small : null, isScheduled, isSilent,
+      avatarFile(user.profilePhoto != null ? user.profilePhoto.small : null), isScheduled, isSilent,
       allowDownload);
+  }
+
+  /**
+   * Emergency Mode: notifications & shortcuts must not receive any avatar file at all.
+   */
+  private static TdApi.File avatarFile (@Nullable TdApi.File file) {
+    return file != null && !EmergencyMode.isProfilePhotosDisabled() ? file : null;
   }
 
   public static Person buildPerson (TdlibNotificationManager context, TdApi.Chat chat, TdlibNotification notification, boolean isScheduled, boolean isSilent, boolean allowDownload) {
@@ -942,14 +950,14 @@ public class TdlibNotificationStyle implements TdlibNotificationStyleDelegate, F
         tdlib.isChannelChat(chat), Long.toString(senderChatId),
         tdlib.isBotChat(senderChatId) || tdlib.isChannel(senderChatId), senderName,
         TD.getLetters(senderName), tdlib.chatAccentColor(senderChatId),
-        senderChat != null && senderChat.photo != null ? senderChat.photo.small : null, isScheduled,
-        isSilent, allowDownload);
+        avatarFile(senderChat != null && senderChat.photo != null ? senderChat.photo.small : null),
+        isScheduled, isSilent, allowDownload);
     }
     return buildPerson(context, chat.id, notification.isSelfChat(), TD.isMultiChat(chat),
       tdlib.isChannelChat(chat), Long.toString(chat.id),
       tdlib.isBotChat(chat) || tdlib.isChannelChat(chat), chat.title, tdlib.chatLetters(chat),
-      tdlib.chatAccentColor(chat), chat.photo != null ? chat.photo.small : null, isScheduled,
-      isSilent, allowDownload);
+      tdlib.chatAccentColor(chat), avatarFile(chat.photo != null ? chat.photo.small : null),
+      isScheduled, isSilent, allowDownload);
   }
 
   public static Person buildPerson (TdlibNotificationManager context, long chatId,

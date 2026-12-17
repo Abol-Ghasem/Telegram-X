@@ -23,6 +23,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.dialogs.ChatView;
 import org.thunderdog.challegram.component.user.UserView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -266,10 +267,12 @@ public class TGUser implements UserProvider {
     } else {
       flags &= ~FLAG_GROUP_CREATOR;
     }
-    if (user == null || TD.isPhotoEmpty(user.profilePhoto)) {
+    if (user == null || TD.isPhotoEmpty(user.profilePhoto) || EmergencyMode.isProfilePhotosDisabled()) {
+      imageFile = null;
       avatarPlaceholderMetadata = new AvatarPlaceholder.Metadata(tdlib.cache().userAccentColor(user), TD.getLetters(user));
     } else {
       imageFile = new ImageFile(tdlib, user.profilePhoto.small);
+      imageFile.setIsAvatar(true);
       imageFile.setSize(ChatView.getDefaultAvatarCacheSize());
     }
     updateName();

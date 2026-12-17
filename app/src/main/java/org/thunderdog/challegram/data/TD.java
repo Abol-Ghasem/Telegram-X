@@ -64,6 +64,7 @@ import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.attach.MediaBottomFilesController;
 import org.thunderdog.challegram.component.dialogs.ChatView;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.emoji.CustomEmojiId;
@@ -976,8 +977,9 @@ public class TD {
   }
 
   public static ImageFile getAvatar (Tdlib tdlib, TdApi.ProfilePhoto profilePhoto) {
-    if (profilePhoto != null) {
+    if (profilePhoto != null && !EmergencyMode.isProfilePhotosDisabled()) {
       ImageFile file = new ImageFile(tdlib, profilePhoto.small);
+      file.setIsAvatar(true);
       file.setSize(ChatView.getDefaultAvatarCacheSize());
       return file;
     }
@@ -1073,8 +1075,9 @@ public class TD {
   }
 
   public static ImageFile getAvatar (Tdlib tdlib, TdApi.ChatPhotoInfo chatPhoto) {
-    if (chatPhoto != null) {
+    if (chatPhoto != null && !EmergencyMode.isProfilePhotosDisabled()) {
       ImageFile file = new ImageFile(tdlib, chatPhoto.small);
+      file.setIsAvatar(true);
       file.setSize(ChatView.getDefaultAvatarCacheSize());
       return file;
     }

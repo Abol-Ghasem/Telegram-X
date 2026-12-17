@@ -47,6 +47,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.AvatarReceiver;
@@ -1128,6 +1129,10 @@ public class MediaCellView extends ViewGroup implements
   }
 
   private void requestImage (MediaItem item, ImageFile imageFile) {
+    if (imageFile != null && imageFile.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: no download request must be created for a profile photo, even from the viewer
+      imageFile = null;
+    }
     if (this.requestedImage == imageFile) {
       return;
     }

@@ -30,6 +30,7 @@ import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.component.dialogs.ChatView;
 import org.thunderdog.challegram.component.sharedmedia.MediaSmallView;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.MediaWrapper;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.data.TGMessage;
@@ -602,10 +603,16 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
 
     this.width = this.height = Screen.dp(640f);
 
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: neither the embedded minithumbnail nor the photo itself may be displayed
+      return;
+    }
+
     setMiniThumbnail(profilePhoto.minithumbnail);
 
     if (profilePhoto.small != null) {
       this.previewImageFile = new ImageFile(tdlib, profilePhoto.small);
+      this.previewImageFile.setIsAvatar(true);
       this.previewImageFile.setNeedCancellation(true);
       this.previewImageFile.setSize(ChatView.getDefaultAvatarCacheSize());
       this.previewImageFile.setScaleType(ImageFile.FIT_CENTER);
@@ -614,6 +621,7 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
     if (profilePhoto.big != null) {
       this.targetFile = profilePhoto.big;
       this.targetImage = new ImageFile(tdlib, profilePhoto.big);
+      this.targetImage.setIsAvatar(true);
       this.targetImage.setNeedCancellation(true);
       this.targetImage.setScaleType(ImageFile.FIT_CENTER);
 
@@ -710,13 +718,17 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
     this.sourceDate = photo.addedDate;
     this.chatPhoto = photo;
 
-    setMiniThumbnail(photo.minithumbnail);
+    if (!EmergencyMode.isProfilePhotosDisabled()) {
+      // Emergency Mode: the embedded minithumbnail of a profile photo must not be displayed either
+      setMiniThumbnail(photo.minithumbnail);
+    }
 
     TdApi.PhotoSize small = Td.findSmallest(photo.sizes);
     TdApi.PhotoSize big = Td.findBiggest(photo.sizes);
 
     if (small != null) {
       this.previewImageFile = new ImageFile(tdlib, small.photo);
+      this.previewImageFile.setIsAvatar(true);
       this.previewImageFile.setNeedCancellation(true);
       this.previewImageFile.setSize(ChatView.getDefaultAvatarCacheSize());
       this.previewImageFile.setScaleType(ImageFile.FIT_CENTER);
@@ -724,6 +736,7 @@ public class MediaItem implements MessageSourceProvider, InvalidateContentProvid
 
     if (big != null) {
       this.targetImage = new ImageFile(tdlib, big.photo);
+      this.targetImage.setIsAvatar(true);
       this.targetImage.setNeedCancellation(true);
       this.targetImage.setScaleType(ImageFile.FIT_CENTER);
 

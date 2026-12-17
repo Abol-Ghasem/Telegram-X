@@ -21,6 +21,7 @@ import androidx.collection.LongSparseArray;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.tool.Strings;
@@ -239,8 +240,9 @@ public class TGStorageStats {
       TdApi.Chat chat = tdlib.chat(chatId);
       if (chat != null) {
         this.isSecret = ChatId.isSecret(chatId);
-        if (!isSelfChat && chat.photo != null && !TD.isFileEmpty(chat.photo.small)) {
+        if (!isSelfChat && chat.photo != null && !TD.isFileEmpty(chat.photo.small) && !EmergencyMode.isProfilePhotosDisabled()) {
           this.avatarFile = new ImageFile(tdlib, chat.photo.small);
+          this.avatarFile.setIsAvatar(true);
           this.avatarFile.setSize(ChatView.getDefaultAvatarCacheSize());
           this.avatarPlaceholderMetadata = null;
         } else {

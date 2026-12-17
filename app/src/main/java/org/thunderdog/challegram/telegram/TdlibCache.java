@@ -33,6 +33,7 @@ import org.thunderdog.challegram.BuildConfig;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.data.TD;
@@ -1031,11 +1032,14 @@ public class TdlibCache implements LiveLocationManager.OutputDelegate, CleanupSt
   public @Nullable ImageFile userAvatar (long userId, @Px int size) {
     if (userId == 0)
       return null;
+    if (EmergencyMode.isProfilePhotosDisabled())
+      return null;
     TdApi.User user = user(userId);
     TdApi.ProfilePhoto photo = user != null ? user.profilePhoto : null;
     if (photo == null)
       return null;
     ImageFile avatarFile = new ImageFile(tdlib, photo.small);
+    avatarFile.setIsAvatar(true);
     avatarFile.setSize(size);
     return avatarFile;
   }
