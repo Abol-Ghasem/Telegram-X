@@ -225,6 +225,12 @@ The screen is fully data-driven, so no layout or adapter changes are needed.
   (run `50087129407`, artifact `telegram-x-emergency-mode-arm64-release`, 33 915 992 bytes).
   The one compile error found by that build — an assigned parameter captured by a lambda in
   `MediaCellView.requestImage` — was fixed in `bd1f04c`.
+* The content switches (stickers / GIFs / custom emoji / link previews) were verified the same way:
+  run `50123128569` built `d2e905f` successfully and published release
+  `emergency-mode-d2e905f7` (`Telegram-X-0.29.3.1838-arm64-v8a.apk`, 61 075 610 bytes +
+  `SHA256SUMS.txt`). The first attempt (`853d8ec`) failed with two `cannot find symbol` errors,
+  because `TdApi.Sticker` has no `type` field: custom emoji are detected through
+  `TdApi.Sticker.fullType` (`StickerFullTypeCustomEmoji`).
 * Runtime verification (zero download requests on a device) still needs the APK to be installed and
   observed; see section 7 and the APK published on the Releases page.
 
