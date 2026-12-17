@@ -22,10 +22,12 @@ import android.view.View;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.Nullable;
+import androidx.annotation.UiThread;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.ImageReceiver;
@@ -38,6 +40,11 @@ import org.thunderdog.challegram.theme.Theme;
 import org.thunderdog.challegram.tool.Drawables;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
+import org.thunderdog.challegram.tool.UI;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import me.vkryl.core.BitwiseUtils;
 import me.vkryl.core.lambda.Destroyable;
@@ -51,6 +58,28 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
 
   private int flags;
 
+  // Weak set of every avatar view in the process, so Emergency Mode can be toggled live
+  private static final Set<AvatarView> allViews = Collections.newSetFromMap(new WeakHashMap<>());
+
+  /**
+   * Re-requests the avatar of every view, so a change of {@link EmergencyMode}
+   * applies without a restart.
+   */
+  @UiThread
+  public static void invalidateAll () {
+    if (!UI.inUiThread()) {
+      UI.post(AvatarView::invalidateAll);
+      return;
+    }
+    final AvatarView[] views;
+    synchronized (allViews) {
+      views = allViews.toArray(new AvatarView[0]);
+    }
+    for (AvatarView view : views) {
+      view.refreshPhoto();
+    }
+  }
+
   private final ImageReceiver receiver;
   private ImageReceiver preview;
   private Drawable overlayIcon;
@@ -59,6 +88,27 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
     super(context);
     this.receiver = new ImageReceiver(this, 1);
     this.receiver.setRadius(0);
+    synchronized (allViews) {
+      allViews.add(this);
+    }
+  }
+
+  private void refreshPhoto () {
+    if (account != null) {
+      setUser(account);
+    } else if (tdlib != null) {
+      if (chat != null || chatId != 0) {
+        TdApi.Chat chat = this.chat != null ? this.chat : tdlib.chat(chatId);
+        if (chat != null) {
+          setPhoto(tdlib, chat);
+        }
+      } else if (user != null || userId != 0) {
+        TdApi.User user = this.user != null ? this.user : tdlib.cache().user(userId);
+        if (user != null) {
+          setPhoto(tdlib, user, allowSavedMessages);
+        }
+      }
+    }
   }
 
   public void setNeedOverlay () {
@@ -302,7 +352,7 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
   }
 
   private void setPhoto (Tdlib tdlib, TdApi.Chat chat) {
-    if (hasPhoto = (chat.photo != null)) {
+    if (hasPhoto = (chat.photo != null && !EmergencyMode.isProfilePhotosDisabled())) {
       setPhotoImpl(tdlib, chat.photo.small, chat.photo.big);
     } else {
       avatarPlaceholderMetadata = tdlib.chatPlaceholderMetadata(chat, true);
@@ -314,7 +364,7 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
 
   private void setPhoto (Tdlib tdlib, TdApi.User user, boolean allowSavedMessages) {
     this.allowSavedMessages = allowSavedMessages;
-    if (hasPhoto = (user.profilePhoto != null)) {
+    if (hasPhoto = (user.profilePhoto != null && !EmergencyMode.isProfilePhotosDisabled())) {
       setPhotoImpl(tdlib, user.profilePhoto.small, user.profilePhoto.big);
     } else {
       avatarPlaceholderMetadata = tdlib.cache().userPlaceholderMetadata(user, allowSavedMessages);
@@ -326,6 +376,7 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
 
   private void setPhotoImpl (Tdlib tdlib, TdApi.File photoSmall, TdApi.File photoFull) {
     ImageFile imageFile = new ImageFile(tdlib, photoSmall);
+    imageFile.setIsAvatar(true);
     imageFile.setScaleType(ImageFile.CENTER_CROP);
     if (needFull()) {
       imageFile.setBlur(7);
@@ -333,6 +384,7 @@ public class AvatarView extends View implements Destroyable, TdlibCache.UserData
       imageFile.setSize(ChatView.getDefaultAvatarCacheSize() == BLURRED_SIZE ? BLURRED_SIZE - 1 : BLURRED_SIZE);
       preview.requestFile(imageFile);
       imageFile = new ImageFile(tdlib, photoFull != null ? photoFull : photoSmall);
+      imageFile.setIsAvatar(true);
       imageFile.setScaleType(ImageFile.CENTER_CROP);
       receiver.requestFile(imageFile);
     } else {

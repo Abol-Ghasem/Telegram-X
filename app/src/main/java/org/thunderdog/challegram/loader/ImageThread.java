@@ -27,6 +27,7 @@ public class ImageThread extends BaseThread {
   private static final int ACTOR_RESULT = 3;
   private static final int CLEAR = 4;
   private static final int DOWNLOAD_FILE_PERSISTENT = 5;
+  private static final int CANCEL_AVATAR_DOWNLOADS = 6;
 
   public ImageThread () {
     super("ImageThread");
@@ -50,6 +51,10 @@ public class ImageThread extends BaseThread {
 
   public void onResult (ImageFile file, boolean success, Bitmap bitmap) {
     sendMessage(Message.obtain(getHandler(), ACTOR_RESULT, success ? 1 : 0, 0, new Object[] {file, bitmap}), 0);
+  }
+
+  public void cancelAvatarDownloads () {
+    sendMessage(Message.obtain(getHandler(), CANCEL_AVATAR_DOWNLOADS), 0);
   }
 
   public void clear (int accountId, boolean withMemcache) {
@@ -100,6 +105,10 @@ public class ImageThread extends BaseThread {
 
         data[0] = null;
         data[1] = null;
+        break;
+      }
+      case CANCEL_AVATAR_DOWNLOADS: {
+        ImageLoader.instance().cancelAvatarDownloads();
         break;
       }
       case CLEAR: {

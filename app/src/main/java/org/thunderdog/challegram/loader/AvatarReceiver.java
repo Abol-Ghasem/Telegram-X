@@ -12,6 +12,7 @@ import androidx.annotation.UiThread;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.component.dialogs.ChatView;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
 import org.thunderdog.challegram.loader.gif.GifFile;
 import org.thunderdog.challegram.loader.gif.GifReceiver;
@@ -37,6 +38,9 @@ import org.thunderdog.challegram.util.text.TextColorSets;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
@@ -68,6 +72,29 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
   private final BounceAnimator isOnline;
   private final BoolAnimator allowOnline;
   private boolean isDetached;
+
+  // Weak set of every avatar receiver in the process, so Emergency Mode can be toggled live
+  private static final Set<AvatarReceiver> allReceivers = Collections.newSetFromMap(new WeakHashMap<>());
+
+  /**
+   * Releases every avatar receiver (which cancels queued & in-flight avatar downloads)
+   * and requests its contents again, so changes of {@link EmergencyMode} apply without a restart.
+   */
+  @UiThread
+  public static void invalidateAll () {
+    if (!UI.inUiThread()) {
+      UI.post(AvatarReceiver::invalidateAll);
+      return;
+    }
+    final AvatarReceiver[] receivers;
+    synchronized (allReceivers) {
+      receivers = allReceivers.toArray(new AvatarReceiver[0]);
+    }
+    for (AvatarReceiver receiver : receivers) {
+      receiver.requestResources(false);
+      receiver.invalidate();
+    }
+  }
 
   private boolean displayFullSizeOnlyInFullScreen;
   private @PropertyId int defaultAvatarRadiusPropertyId, forumAvatarRadiusPropertyId;
@@ -117,6 +144,9 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     this.isForum = new BoolAnimator(0, target, AnimatorUtils.DECELERATE_INTERPOLATOR, 180l);
     this.isOnline = new BounceAnimator(target);
     this.allowOnline = new BoolAnimator(0, target, AnimatorUtils.DECELERATE_INTERPOLATOR, 180l, true);
+    synchronized (allReceivers) {
+      allReceivers.add(this);
+    }
   }
 
   public void setDisplayFullSizeOnlyInFullScreen (boolean displayFullSizeOnlyInFullScreen) {
@@ -248,7 +278,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     // TODO subscribe for updates
     TdlibAccount account = TdlibManager.instanceForAccountId(accountId).account(accountId);
     AvatarPlaceholder.Metadata placeholder = account.getAvatarPlaceholderMetadata();
-    ImageFile imageFile = account.getAvatarFile(false);
+    ImageFile imageFile = EmergencyMode.isProfilePhotosDisabled() ? null : account.getAvatarFile(false);
     if (imageFile != null) {
       return requestSpecific(tdlib, imageFile, options);
     } else {
@@ -577,6 +607,11 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     if (isUpdate && BitwiseUtils.hasFlag(options, Options.NO_UPDATES)) {
       return;
     }
+    if (EmergencyMode.isProfilePhotosDisabled()) {
+      // Profile photos are disabled: never reach any of the photo requests below
+      requestEmergencyPlaceholder();
+      return;
+    }
     switch (dataType) {
       case DataType.NONE: {
         requestEmpty();
@@ -670,6 +705,55 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     }
   }
 
+  /**
+   * Emergency Mode: displays exactly the same placeholder an avatar without a photo would display,
+   * but without creating a single {@link ImageFile} or {@link GifFile}, and without any request.
+   */
+  @UiThread
+  private void requestEmergencyPlaceholder () {
+    switch (dataType) {
+      case DataType.NONE: {
+        requestEmpty();
+        break;
+      }
+      case DataType.PLACEHOLDER: {
+        if (specificPlaceholder != null) {
+          requestPlaceholder(specificPlaceholder, options);
+        } else {
+          requestEmpty();
+        }
+        break;
+      }
+      case DataType.SPECIFIC_PHOTO: {
+        if (specificPhoto != null) {
+          requestPlaceholder(tdlib.chatPlaceholderMetadata(specificPhoto.chatId, tdlib.chat(specificPhoto.chatId), false), options);
+        } else {
+          requestEmpty();
+        }
+        break;
+      }
+      case DataType.SPECIFIC_FILE:
+      case DataType.SPECIFIC_PHOTO_INFO: {
+        if (specificPlaceholder != null) {
+          requestPlaceholder(specificPlaceholder, options);
+        } else {
+          requestEmpty();
+        }
+        break;
+      }
+      case DataType.USER: {
+        TdApi.User user = tdlib.cache().user(dataId);
+        requestPlaceholder(tdlib.cache().userPlaceholderMetadata(dataId, user, false), options);
+        break;
+      }
+      case DataType.CHAT: {
+        TdApi.Chat chat = tdlib.chat(dataId);
+        requestPlaceholder(tdlib.chatPlaceholderMetadata(dataId, chat, true), options);
+        break;
+      }
+    }
+  }
+
   // Implementation
 
   private void updateState (AvatarPlaceholder.Metadata placeholder, TdApi.ProfilePhoto profilePhoto, TdApi.ChatPhotoInfo chatPhotoInfo, TdApi.ChatPhoto chatPhoto, @Options int options) {
@@ -742,7 +826,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
   }
 
   private void requestPhoto (ImageFile specificFile, @Options int options) {
-    updateState(null, null, null, null, options);
+    updateState(specificPlaceholder, null, null, null, options);
     loadPreviewPhoto(specificFile);
   }
 
@@ -828,6 +912,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     ImageFile file;
     if (photoFile != null) {
       file = new ImageFile(tdlib, photoFile);
+      file.setIsAvatar(true);
       file.setSize(ChatView.getDefaultAvatarCacheSize());
     } else {
       file = null;
@@ -844,6 +929,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     ImageFile file;
     if (photoFile != null) {
       file = new ImageFile(tdlib, photoFile);
+      file.setIsAvatar(true);
       // TODO setSize?
     } else {
       file = null;
@@ -856,6 +942,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     GifFile file;
     if (animatedChatPhoto != null) {
       file = new GifFile(tdlib, animatedChatPhoto);
+      file.setIsAvatar(true);
       // TODO setRequestedSize?
     } else {
       file = null;
@@ -868,6 +955,7 @@ public class AvatarReceiver implements Receiver, ChatListener, TdlibCache.UserDa
     GifFile file;
     if (animatedChatPhoto != null) {
       file = new GifFile(tdlib, animatedChatPhoto);
+      file.setIsAvatar(true);
       // TODO setRequestedSize?
     } else {
       file = null;
