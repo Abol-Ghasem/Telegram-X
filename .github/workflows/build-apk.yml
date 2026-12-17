@@ -244,7 +244,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          BODY="$(for f in /tmp/ci/*.log; do echo "### ${f##*/}"; tail -c 4000 "$f"; echo; done | tail -c 55000)"
-          printf 'Build failed for %s\n\n%s\n' "$GITHUB_SHA" "$BODY" > /tmp/body.txt
+          {
+            echo "Build failed for ${GITHUB_SHA}"
+            for f in /tmp/ci/*.log; do
+              echo
+              echo "### ${f##*/}"
+              grep -n -E '^e: |^w: |error:|What went wrong|Execution failed for task|^FAILED|Caused by:|A problem occurred|> Task .*FAILED|^Could not|^Failed to|No space left|Killed' "$f" | head -120
+              echo "----- first lines -----"
+              head -n 40 "$f"
+              echo "----- last lines -----"
+              tail -n 25 "$f"
+            done
+          } | tail -c 55000 > /tmp/body.txt
           gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
             -F body=@/tmp/body.txt > /dev/null || true
