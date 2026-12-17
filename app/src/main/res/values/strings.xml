@@ -6118,4 +6118,12 @@
   <string name="EmergencyMode">Emergency Mode</string>
   <string name="EmergencyDisableProfilePhotos">Disable profile photos</string>
   <string name="EmergencyDisableProfilePhotosInfo">Never request or display profile pictures. Avatars show initials only.</string>
+  <string name="EmergencyDisableStickers">Disable stickers</string>
+  <string name="EmergencyDisableStickersInfo">Never download or show stickers, including animated and video ones. Stickers are replaced with their emoji, or with a blank rectangle when the emoji is unknown. Sticker sets are not requested from the server at all.</string>
+  <string name="EmergencyDisableGifs">Disable GIFs and animations</string>
+  <string name="EmergencyDisableGifsInfo">Never download or play GIFs, video messages and other animations. They are shown as a blank rectangle, and no animation data is requested from the server.</string>
+  <string name="EmergencyDisableCustomEmoji">Disable custom &amp; animated emoji</string>
+  <string name="EmergencyDisableCustomEmojiInfo">Never download or show custom and animated emoji, emoji statuses and reactions. Custom emoji are replaced with their Unicode counterpart, and the sticker sets behind them are not requested from the server.</string>
+  <string name="EmergencyDisableLinkPreviews">Disable link previews</string>
+  <string name="EmergencyDisableLinkPreviewsInfo">Never let the server build a link preview for outgoing messages, never fetch instant views, and hide previews of already received messages.</string>
 </resources>

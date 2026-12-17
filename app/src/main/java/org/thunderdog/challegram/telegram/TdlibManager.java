@@ -39,6 +39,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.TDLib;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.BaseThread;
 import org.thunderdog.challegram.core.Lang;
@@ -607,6 +608,8 @@ public class TdlibManager implements Iterable<TdlibAccount>, UI.StateListener {
   // Client modification
 
   void modifyClient (Tdlib tdlib, Client client) {
+    // Emergency Mode: root-level filter that stops blocked functions before they reach TDLib
+    client.setInterceptor(new EmergencyMode.ClientInterceptor());
     if (isEmulator) {
       client.send(new TdApi.SetOption("is_emulator", new TdApi.OptionValueBoolean(true)), tdlib.okHandler());
     }

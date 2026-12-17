@@ -26,6 +26,7 @@ public class GifBridgeThread extends BaseThread {
   private static final int REMOVE_WATCHER = 2;
   private static final int UPDATE_FILE = 3;
   private static final int GIF_LOADED = 4;
+  private static final int CANCEL_BLOCKED_FILES = 5;
 
   private final GifBridge context;
 
@@ -44,6 +45,10 @@ public class GifBridgeThread extends BaseThread {
 
   public void onUpdateFile (GifActor actor, TdApi.File file) {
     sendMessage(Message.obtain(getHandler(), UPDATE_FILE, new Object[] {actor, file}), 0);
+  }
+
+  public void cancelBlockedFiles () {
+    sendMessage(Message.obtain(getHandler(), CANCEL_BLOCKED_FILES), 0);
   }
 
   public void onGifLoad (GifFile file, GifState gif) {
@@ -99,6 +104,10 @@ public class GifBridgeThread extends BaseThread {
         data[0] = null;
         data[1] = null;
 
+        break;
+      }
+      case CANCEL_BLOCKED_FILES: {
+        context.cancelBlockedFiles();
         break;
       }
       case GIF_LOADED: {

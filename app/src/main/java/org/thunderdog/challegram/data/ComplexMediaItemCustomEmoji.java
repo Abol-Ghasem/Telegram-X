@@ -19,6 +19,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.loader.ComplexReceiver;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.loader.ImageFile;
@@ -127,7 +128,9 @@ public class ComplexMediaItemCustomEmoji implements ComplexMediaItem {
     } else if (gifFile != null) {
       receiver = mediaReceiver.getGifReceiver(displayMediaKey);
     } else {
-      throw new UnsupportedOperationException();
+      // Emergency Mode: no file was created for this emoji, nothing to draw
+      EmergencyMode.drawPlaceholder(c, rect.left, rect.top, rect.right, rect.bottom);
+      return;
     }
     int restoreToCount;
     if (translate) {

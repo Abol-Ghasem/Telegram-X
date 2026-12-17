@@ -18,6 +18,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 
 import java.util.Collection;
 
@@ -63,6 +64,10 @@ public final class TdlibEmojiManager extends TdlibDataManager<Long, TdApi.Sticke
 
   @Override
   protected void requestData (int contextId, Collection<Long> keysToRequest) {
+    if (EmergencyMode.isCustomEmojiDisabled()) {
+      // Emergency Mode: custom emoji are never requested from the server
+      return;
+    }
     long[][] customEmojiIdsChunks = toLongArray(keysToRequest, TdConstants.MAX_CUSTOM_EMOJI_COUNT_PER_REQUEST);
     if (customEmojiIdsChunks.length == 0) {
       return;

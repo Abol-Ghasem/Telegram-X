@@ -75,8 +75,8 @@ public class ImageLoader {
   }
 
   public void requestFile (final ImageFile file, WatcherReference reference) {
-    if (file != null && file.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
-      // Emergency Mode: avatars must never turn into image actors or DownloadFile requests
+    if (file != null && file.isBlockedByEmergencyMode()) {
+      // Emergency Mode: blocked content must never turn into image actors or DownloadFile requests
       return;
     }
     if (Thread.currentThread() != thread) {
@@ -244,18 +244,18 @@ public class ImageLoader {
   }
 
   /**
-   * Emergency Mode: drops every avatar that is being loaded,
-   * cancels its TDLib download and makes the receivers display the placeholder instead.
+   * Emergency Mode: drops every file that is forbidden by the active switches and is still
+   * being loaded, cancels its TDLib download and makes the receivers display the placeholder instead.
    */
-  public void cancelAvatarDownloads () {
+  public void cancelBlockedDownloads () {
     if (Thread.currentThread() != thread) {
-      thread.cancelAvatarDownloads();
+      thread.cancelBlockedDownloads();
       return;
     }
     synchronized (watchers) {
       ArrayList<String> itemsToRemove = null;
       for (Map.Entry<String, ImageWatchers> entry : watchers.entrySet()) {
-        if (entry.getValue().getFile().isAvatar()) {
+        if (entry.getValue().getFile().isBlockedByEmergencyMode()) {
           if (itemsToRemove == null) {
             itemsToRemove = new ArrayList<>();
           }

@@ -65,6 +65,30 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
       R.string.EmergencyDisableProfilePhotos,
       R.string.EmergencyDisableProfilePhotosInfo,
       Settings.KEY_EMERGENCY_MODE_DISABLE_PROFILE_PHOTOS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableStickers,
+      R.string.EmergencyDisableStickers,
+      R.string.EmergencyDisableStickersInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_STICKERS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableGifs,
+      R.string.EmergencyDisableGifs,
+      R.string.EmergencyDisableGifsInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_GIFS
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableCustomEmoji,
+      R.string.EmergencyDisableCustomEmoji,
+      R.string.EmergencyDisableCustomEmojiInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_CUSTOM_EMOJI
+    ),
+    new Switch(
+      R.id.btn_emergencyDisableLinkPreviews,
+      R.string.EmergencyDisableLinkPreviews,
+      R.string.EmergencyDisableLinkPreviewsInfo,
+      Settings.KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS
     )
   };
 

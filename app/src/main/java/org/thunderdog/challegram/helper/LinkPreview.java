@@ -21,6 +21,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.chat.MediaPreview;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TD;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.tool.Strings;
 import org.thunderdog.challegram.util.RateLimiter;
@@ -64,7 +65,11 @@ public class LinkPreview implements Destroyable {
     this.tdlib = tdlib;
     this.url = url;
     this.linkPreviewLoader.setDelayFirstExecution(true);
-    this.needLoadWebPagePreview = true;
+    // Emergency Mode: a link preview is never requested from the server
+    this.needLoadWebPagePreview = !EmergencyMode.isLinkPreviewsDisabled();
+    if (!this.needLoadWebPagePreview) {
+      this.error = new TdApi.Error(400, "Link previews are disabled");
+    }
 
     TdApi.MessageText messageText = new TdApi.MessageText(new TdApi.FormattedText(url, null), null, null);
     TdApi.MessageSender messageSender = existingMessage != null ? existingMessage.senderId : new TdApi.MessageSenderUser(tdlib.myUserId());
@@ -123,6 +128,11 @@ public class LinkPreview implements Destroyable {
 
   private void loadLinkPreview () {
     needLoadWebPagePreview = false;
+    if (EmergencyMode.isLinkPreviewsDisabled()) {
+      this.error = new TdApi.Error(400, "Link previews are disabled");
+      notifyLinkPreviewLoaded();
+      return;
+    }
     tdlib.send(new TdApi.GetLinkPreview(new TdApi.FormattedText(url, null), null), (webPage, error) -> {
       tdlib.ui().post(() -> {
         if (webPage != null) {

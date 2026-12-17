@@ -17,6 +17,7 @@ package org.thunderdog.challegram.data;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.gif.GifFile;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.telegram.Tdlib;
 
 public class TGGif {
@@ -30,6 +31,7 @@ public class TGGif {
     if (this.file != null) {
       this.file.setScaleType(ImageFile.CENTER_CROP);
       this.file.setNeedCancellation(false);
+      this.file.setEmergencyKind(EmergencyMode.KIND_GIF);
     }
     this.gif = new GifFile(tdlib, animation);
     this.gif.setScaleType(GifFile.CENTER_CROP);

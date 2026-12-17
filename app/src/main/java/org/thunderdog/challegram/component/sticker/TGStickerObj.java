@@ -20,6 +20,7 @@ import android.text.TextUtils;
 import androidx.annotation.Nullable;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.loader.ImageFile;
 import org.thunderdog.challegram.loader.gif.GifFile;
@@ -93,6 +94,18 @@ public class TGStickerObj {
     return stickerType != null && stickerType.getConstructor() == TdApi.StickerTypeCustomEmoji.CONSTRUCTOR;
   }
 
+  // Emergency Mode
+
+  /** @return kind of file this object creates, see {@link EmergencyMode#isDownloadBlocked(int)}. */
+  public int getEmergencyKind () {
+    return isCustomEmoji() ? EmergencyMode.KIND_CUSTOM_EMOJI : EmergencyMode.KIND_STICKER;
+  }
+
+  /** @return whether Emergency Mode forbids displaying this sticker at all. */
+  public boolean isBlockedByEmergencyMode () {
+    return EmergencyMode.isStickerHidden(sticker);
+  }
+
   public boolean needGenericAnimation () {
     return isCustomReaction();
   }
@@ -137,12 +150,13 @@ public class TGStickerObj {
       this.fullAnimation = null;
       this.premiumFullAnimation = null;
       this.stickerType = stickerType;
-      if (sticker != null && (sticker.thumbnail != null || !Td.isAnimated(sticker.format))) {
+      if (!EmergencyMode.isStickerHidden(sticker) && sticker != null && (sticker.thumbnail != null || !Td.isAnimated(sticker.format))) {
         this.preview = TD.toImageFile(tdlib, sticker.thumbnail);
         if (this.preview != null) {
           this.preview.setSize(Screen.dp(isCustomEmoji() ? 40f : 82f));   // In some cases, emoji are drawn at more than 40 dp;
           this.preview.setWebp();                                         // perhaps, in order not to lose quality when scaling,
           this.preview.setScaleType(ImageFile.FIT_CENTER);                //  it is worth adding an arbitrary preview size
+          this.preview.setEmergencyKind(getEmergencyKind());
         }
       } else {
         this.preview = null;
@@ -228,11 +242,16 @@ public class TGStickerObj {
   }
 
   public ImageFile getFullImage () {
+    if (EmergencyMode.isStickerHidden(sticker)) {
+      // Emergency Mode: full sticker images are never requested
+      return null;
+    }
     if (fullImage == null && sticker != null && !Td.isAnimated(sticker.format) && tdlib != null) {
       this.fullImage = new ImageFile(tdlib, sticker.sticker);
       this.fullImage.setScaleType(ImageFile.FIT_CENTER);
       this.fullImage.setSize(Screen.dp(190f));
       this.fullImage.setWebp();
+      this.fullImage.setEmergencyKind(getEmergencyKind());
     }
     return fullImage;
   }
@@ -246,6 +265,10 @@ public class TGStickerObj {
   }
 
   public GifFile getPreviewAnimation () {
+    if (EmergencyMode.isStickerHidden(sticker)) {
+      // Emergency Mode: animations of stickers are never requested
+      return null;
+    }
     if (previewAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null) {
       this.previewAnimation = new GifFile(tdlib, sticker);
       this.previewAnimation.setPlayOnce();
@@ -256,6 +279,9 @@ public class TGStickerObj {
   }
 
   public GifFile getFullAnimation () {
+    if (EmergencyMode.isStickerHidden(sticker)) {
+      return null;
+    }
     if (fullAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null) {
       this.fullAnimation = new GifFile(tdlib, sticker);
       this.fullAnimation.setScaleType(ImageFile.FIT_CENTER);
@@ -265,6 +291,9 @@ public class TGStickerObj {
   }
 
   public GifFile getPremiumFullAnimation () {
+    if (EmergencyMode.isStickerHidden(sticker)) {
+      return null;
+    }
     if (premiumFullAnimation == null && sticker != null && Td.isAnimated(sticker.format) && tdlib != null && Td.isPremium(sticker)) {
       this.premiumFullAnimation = new GifFile(tdlib, ((TdApi.StickerFullTypeRegular) sticker.fullType).premiumAnimation, sticker.format);
       this.premiumFullAnimation.setScaleType(ImageFile.FIT_CENTER);

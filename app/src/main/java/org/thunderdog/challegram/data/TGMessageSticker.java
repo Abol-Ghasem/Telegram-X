@@ -29,6 +29,7 @@ import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.component.chat.MessageView;
 import org.thunderdog.challegram.component.chat.MessagesManager;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.emoji.Emoji;
 import org.thunderdog.challegram.emoji.EmojiInfo;
@@ -75,6 +76,9 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
     public final @Nullable EmojiInfo emojiInfo;
 
     public @Nullable TdApi.Sticker sticker;
+    /** Emergency Mode: the sticker is replaced with {@link #emojiReplacement}. */
+    private boolean emergencyBlocked;
+    private final @Nullable EmojiInfo emojiReplacement;
     public float xIndex;
     public int yIndex;
     public int width, height;
@@ -98,6 +102,7 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
       this.stickerId = stickerId;
       this.emoji = emoji;
       this.emojiInfo = stickerId == 0 ? info : null;
+      this.emojiReplacement = info;
       setSticker(sticker, fitzpatrickType, allowNoLoop, forcePlayOnce);
     }
 
@@ -105,6 +110,21 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
       if (sticker == null || sticker.id != stickerId) {
         return;
       }
+      if (EmergencyMode.isStickerHidden(sticker)) {
+        // Emergency Mode: nothing about this sticker is requested from the server.
+        // The sticker is kept for layout purposes only and is painted as its emoji.
+        this.sticker = sticker;
+        this.emergencyBlocked = true;
+        this.needThemedColorFilter = false;
+        this.animatedFile = null;
+        this.staticFile = null;
+        this.preview = null;
+        if (width > 0 && height > 0) {
+          setSize(width, height);
+        }
+        return;
+      }
+      this.emergencyBlocked = false;
       this.sticker = sticker;
       this.needThemedColorFilter = TD.needThemedColorFilter(sticker);
       this.animatedFile = null;
@@ -160,7 +180,7 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
     }
 
     public boolean isAnimated () {
-      return sticker != null && Td.isAnimated(sticker.format);
+      return !emergencyBlocked && sticker != null && Td.isAnimated(sticker.format);
     }
 
     public boolean hasAnimationEnded () {
@@ -168,6 +188,13 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
     }
 
     public void requestFiles (int key, ComplexReceiver receiver, boolean invalidate) {
+      if (emergencyBlocked) {
+        // Emergency Mode: drops whatever was requested before the switch was flipped
+        receiver.getGifReceiver(key).requestFile(null);
+        receiver.getImageReceiver(key).requestFile(null);
+        receiver.getPreviewReceiver(key).clear();
+        return;
+      }
       if (sticker == null) {
         receiver.getGifReceiver(key).requestFile(null);
         receiver.getImageReceiver(key).requestFile(null);
@@ -663,7 +690,7 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
             saveScaleToCount = -1;
           }
 
-          if (a == 0 && representation.outline != null) {
+          if (a == 0 && !representation.emergencyBlocked && representation.outline != null) {
             DoubleImageReceiver preview = receiver.getPreviewReceiver(index);
             Receiver target = representation.isAnimated() ? receiver.getGifReceiver(index) : receiver.getImageReceiver(index);
             if (target.needPlaceholder() && preview.needPlaceholder()) {
@@ -674,7 +701,13 @@ public class TGMessageSticker extends TGMessage implements AnimatedEmojiListener
             }
           }
 
-          if (isTgsSticker && a == 2 || !isTgsSticker && a == 1) {
+          if (representation.emergencyBlocked) {
+            // Emergency Mode: the sticker is painted as its Unicode emoji (or as a blank rectangle)
+            if (a == 1) {
+              EmergencyMode.drawStickerPlaceholder(c, left, top, right, bottom,
+                representation.emojiReplacement != null ? representation.emojiReplacement : representation.emojiInfo);
+            }
+          } else if (isTgsSticker && a == 2 || !isTgsSticker && a == 1) {
             if (representation.sticker == null && representation.emojiInfo != null) {
               tmpRect.set(left + Screen.dp(2), top + Screen.dp(2), right - Screen.dp(2), bottom - Screen.dp(2));
               Emoji.instance().draw(c, representation.emojiInfo, tmpRect);

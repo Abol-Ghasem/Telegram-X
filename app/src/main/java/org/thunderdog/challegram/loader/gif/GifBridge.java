@@ -110,8 +110,8 @@ public class GifBridge {
   }
 
   public void requestFile (GifFile file, GifWatcherReference reference) {
-    if (file != null && file.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
-      // Emergency Mode: animated avatars must never turn into gif actors or DownloadFile requests
+    if (file != null && file.isBlockedByEmergencyMode()) {
+      // Emergency Mode: blocked animations must never turn into gif actors or DownloadFile requests
       return;
     }
     if (thread != Thread.currentThread()) {
@@ -152,6 +152,44 @@ public class GifBridge {
       }
       synchronized (records) {
         record.addWatcher(reference);
+      }
+    }
+  }
+
+  /**
+   * Emergency Mode: cancels loading of every animation that is forbidden by the active switches.
+   */
+  public void cancelBlockedFiles () {
+    if (thread != Thread.currentThread()) {
+      thread.cancelBlockedFiles();
+      return;
+    }
+    synchronized (records) {
+      ArrayList<String> itemsToRemove = null;
+      for (HashMap.Entry<String, GifRecord> entry : records.entrySet()) {
+        if (entry.getValue().getFile().isBlockedByEmergencyMode()) {
+          if (itemsToRemove == null) {
+            itemsToRemove = new ArrayList<>();
+          }
+          itemsToRemove.add(entry.getKey());
+        }
+      }
+      if (itemsToRemove == null) {
+        return;
+      }
+      for (String item : itemsToRemove) {
+        GifRecord record = records.remove(item);
+        if (record == null) {
+          continue;
+        }
+        ArrayList<GifRecord> recordList = fileKeyToRecordList.get(record.getFile().getFileKey());
+        if (recordList != null && recordList.remove(record) && recordList.isEmpty()) {
+          fileKeyToRecordList.remove(record.getFile().getFileKey());
+        }
+        if (record.getFile().isRoundVideo()) {
+          playingRoundVideos.remove(record);
+        }
+        record.getActor().cancel();
       }
     }
   }

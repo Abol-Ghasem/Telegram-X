@@ -125,6 +125,7 @@ import org.thunderdog.challegram.component.popups.ModernActionedLayout;
 import org.thunderdog.challegram.component.sticker.StickerSmallView;
 import org.thunderdog.challegram.component.sticker.TGStickerObj;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Background;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.core.Media;
@@ -7180,6 +7181,13 @@ public class MessagesController extends ViewController<MessagesController.Argume
     }
 
     public TdApi.LinkPreviewOptions takeOutputLinkPreviewOptions (boolean copy) {
+      if (EmergencyMode.isLinkPreviewsDisabled()) {
+        // Emergency Mode: the server must never build a link preview for an outgoing message,
+        // so no URL is sent to it at all
+        TdApi.LinkPreviewOptions disabled = new TdApi.LinkPreviewOptions();
+        disabled.isDisabled = true;
+        return disabled;
+      }
       LinkPreview linkPreview = getSelectedLinkPreview();
       if (linkPreview != null) {
         boolean forceLargeMedia = linkPreview.forceLargeMedia();
