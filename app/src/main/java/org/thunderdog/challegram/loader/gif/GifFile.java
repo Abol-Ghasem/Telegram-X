@@ -18,6 +18,7 @@ import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.emoji.Emoji;
 import org.thunderdog.challegram.telegram.Tdlib;
@@ -94,6 +95,7 @@ public class GifFile {
       TD.isAnimatedSticker(gif.mimeType) ? GifFile.TYPE_TG_LOTTIE :
       0
     );
+    this.emergencyKind = EmergencyMode.KIND_GIF;
   }
 
   public GifFile (Tdlib tdlib, TdApi.AnimatedChatPhoto animatedChatPhoto) {
@@ -108,6 +110,8 @@ public class GifFile {
     if (sticker.fullType.getConstructor() == TdApi.StickerFullTypeCustomEmoji.CONSTRUCTOR) {
       this.maxSourceSize = MAX_VIDEO_EMOJI_SIZE;
     }
+    this.emergencyKind = sticker.fullType.getConstructor() == TdApi.StickerFullTypeCustomEmoji.CONSTRUCTOR ?
+      EmergencyMode.KIND_CUSTOM_EMOJI : EmergencyMode.KIND_STICKER;
   }
 
   public GifFile (Tdlib tdlib, TdApi.File file, TdApi.StickerFormat format) {
@@ -115,6 +119,7 @@ public class GifFile {
     if (format.getConstructor() == TdApi.StickerFormatWebm.CONSTRUCTOR) {
       this.maxSourceSize = MAX_VIDEO_STICKER_SIZE;
     }
+    this.emergencyKind = EmergencyMode.KIND_STICKER;
   }
 
   public GifFile (Tdlib tdlib, TdApi.File file, int type) {
@@ -245,6 +250,33 @@ public class GifFile {
 
   public boolean isAvatar () {
     return BitwiseUtils.hasFlag(flags, FLAG_IS_AVATAR);
+  }
+
+  // Emergency Mode
+
+  private int emergencyKind = EmergencyMode.KIND_NONE;
+
+  /**
+   * Classifies this animation, so {@link GifBridge} refuses to load it
+   * while the corresponding Emergency Mode switch is on.
+   */
+  public void setEmergencyKind (int emergencyKind) {
+    this.emergencyKind = emergencyKind;
+  }
+
+  public int getEmergencyKind () {
+    return emergencyKind;
+  }
+
+  /**
+   * @return Whether Emergency Mode forbids loading this animation.
+   * Checked right before a request reaches the loader, so nothing is sent to the server.
+   */
+  public boolean isBlockedByEmergencyMode () {
+    if (isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
+      return true;
+    }
+    return EmergencyMode.isDownloadBlocked(emergencyKind);
   }
 
   public boolean isHighPriorityForDecode () {

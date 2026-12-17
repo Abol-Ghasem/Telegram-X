@@ -43,6 +43,7 @@ import org.thunderdog.challegram.loader.gif.GifReceiver;
 import org.thunderdog.challegram.mediaview.MediaViewController;
 import org.thunderdog.challegram.mediaview.data.MediaItem;
 import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.telegram.TdlibFilesManager;
 import org.thunderdog.challegram.telegram.TdlibUi;
@@ -298,7 +299,7 @@ public class TGWebPage implements FileProgressComponent.SimpleListener, MediaWra
       buildHeader(linkPreview, maxWidth);
     }
 
-    if (linkPreview.showLargeMedia || mediaWrapper == null) {
+    if (!EmergencyMode.isLinkPreviewsDisabled() && (linkPreview.showLargeMedia || mediaWrapper == null)) {
       int duration = Td.getDuration(linkPreview.type);
       if (duration != 0) {
         setDuration(Strings.buildDuration(duration));
@@ -519,6 +520,10 @@ public class TGWebPage implements FileProgressComponent.SimpleListener, MediaWra
   private Text siteName, title, description;
 
   private boolean setSmallMedia () {
+    if (EmergencyMode.isLinkPreviewsDisabled()) {
+      // Emergency Mode: no preview media is requested
+      return false;
+    }
     TdApi.Sticker sticker = Td.getSticker(linkPreview.type);
     if (sticker != null && (Math.max(sticker.width, sticker.height) <= STICKER_SIZE_LIMIT || Td.isAnimated(sticker.format))) {
       // simple animated sticker
@@ -863,20 +868,24 @@ public class TGWebPage implements FileProgressComponent.SimpleListener, MediaWra
       contentWidth = (int) (sticker.width * ratio);
       contentHeight = (int) (sticker.height * ratio);
 
-      if (Td.isAnimated(sticker.format)) {
-        this.simpleGifFile = new GifFile(parent.tdlib(), sticker);
-        this.simpleGifFile.setScaleType(ImageFile.FIT_CENTER);
-      } else {
-        this.simpleImageFile = new ImageFile(parent.tdlib(), sticker.sticker);
-        this.simpleImageFile.setScaleType(ImageFile.FIT_CENTER);
-        this.simpleImageFile.setWebp();
-        this.simpleImageFile.setSize(Math.max(contentWidth, contentHeight));
-      }
+      if (!EmergencyMode.isStickerHidden(sticker)) {
+        if (Td.isAnimated(sticker.format)) {
+          this.simpleGifFile = new GifFile(parent.tdlib(), sticker);
+          this.simpleGifFile.setScaleType(ImageFile.FIT_CENTER);
+        } else {
+          this.simpleImageFile = new ImageFile(parent.tdlib(), sticker.sticker);
+          this.simpleImageFile.setScaleType(ImageFile.FIT_CENTER);
+          this.simpleImageFile.setWebp();
+          this.simpleImageFile.setSize(Math.max(contentWidth, contentHeight));
+          this.simpleImageFile.setEmergencyKind(EmergencyMode.KIND_STICKER);
+        }
 
-      this.simplePreview = TD.toImageFile(parent.tdlib(), sticker.thumbnail);
-      if (simplePreview != null) {
-        this.simplePreview.setScaleType(ImageFile.FIT_CENTER);
-        this.simplePreview.setWebp();
+        this.simplePreview = TD.toImageFile(parent.tdlib(), sticker.thumbnail);
+        if (simplePreview != null) {
+          this.simplePreview.setScaleType(ImageFile.FIT_CENTER);
+          this.simplePreview.setWebp();
+          this.simplePreview.setEmergencyKind(EmergencyMode.KIND_STICKER);
+        }
       }
 
       simpleImageWidth = contentWidth;

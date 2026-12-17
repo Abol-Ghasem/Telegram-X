@@ -46,6 +46,7 @@ import org.thunderdog.challegram.BaseActivity;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.loader.DoubleImageReceiver;
 import org.thunderdog.challegram.loader.ImageFile;
@@ -347,6 +348,21 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   private void setAnimation (long messageId, TdApi.Animation animation) {
     this.animation = animation;
 
+    if (EmergencyMode.isGifsDisabled()) {
+      // Emergency Mode: neither the animation nor its preview is downloaded
+      setPreviewFile(null, null);
+      this.targetFile = animation.animation;
+      this.targetGifFile = null;
+      this.contentWidth = animation.width;
+      this.contentHeight = animation.height;
+      if (contentWidth == 0 || contentHeight == 0) {
+        contentWidth = contentHeight = Screen.dp(100f);
+      }
+      this.fileProgress.setFile(targetFile, source != null ? source.getMessage(messageId) : null);
+      updateDuration();
+      return;
+    }
+
     setPreviewFile(animation.minithumbnail, animation.thumbnail);
     this.targetFile = animation.animation;
 
@@ -420,6 +436,13 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
 
   public boolean isGif () {
     return animation != null;
+  }
+
+  /**
+   * @return Whether Emergency Mode replaced this animation with a placeholder.
+   */
+  public boolean isEmergencyBlocked () {
+    return animation != null && EmergencyMode.isGifsDisabled();
   }
 
   // Stub
@@ -803,6 +826,11 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   }
 
   public void requestPreview (DoubleImageReceiver receiver) {
+    if (isEmergencyBlocked()) {
+      // Emergency Mode: no preview is requested for a blocked animation
+      receiver.clear();
+      return;
+    }
     if (showPreview()) {
       receiver.requestFile(this.miniThumbnail, this.previewFile);
     } else {
@@ -970,6 +998,11 @@ public class MediaWrapper implements FileProgressComponent.SimpleListener, FileP
   }
 
   public <T extends View & DrawableProvider> void draw (T view, Canvas c, int startX, int startY, Receiver preview, Receiver receiver, float alpha) {
+    if (isEmergencyBlocked()) {
+      // Emergency Mode: blocked animations are painted as a blank rectangle
+      EmergencyMode.drawPlaceholder(c, startX, startY, startX + cellWidth, startY + cellHeight);
+      return;
+    }
     final float selectionFactor = selectionAnimator != null && source != null ? source.getSelectionFactor(selectionAnimator) : 0f;
     final boolean clipped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT && path != null && !(source != null && source.useFullWidth());
     final int saveCount;

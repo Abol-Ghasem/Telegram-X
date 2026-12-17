@@ -1,11 +1,16 @@
 # Emergency Mode
 
 Emergency Mode is a screen with kill-switches that make Telegram X stop doing something.
-The first (and so far only) switch is **Disable profile photos**:
+Every switch is independent of the others, lives in **Settings → Emergency Mode**
+and is applied instantly, without a restart:
 
-> Never request or display profile pictures. Avatars show initials only.
-
-The switch lives in **Settings → Emergency Mode**.
+| Switch | Effect |
+| --- | --- |
+| **Disable profile photos** | Never request or display profile pictures. Avatars show initials only. |
+| **Disable stickers** | Stickers (static, animated, video) are replaced with their emoji — or with a blank rectangle when the emoji is unknown. Sticker sets, sticker search and recent/favorite stickers are never requested. |
+| **Disable GIFs and animations** | GIFs / animations are replaced with a blank rectangle. Their files, thumbnails and saved-animation list are never requested. |
+| **Disable custom & animated emoji** | Custom emoji (animated and static), emoji statuses and custom-emoji reactions are replaced with their Unicode counterpart. `GetCustomEmojiStickers` / `GetAnimatedEmoji` are never sent. |
+| **Disable link previews** | Outgoing messages are sent with `LinkPreviewOptions.isDisabled = true`, so the server never builds a preview. `GetLinkPreview`, `GetWebPageInstantView` and preview media of already received messages are dropped, and `TGWebPage` renders text only. |
 
 Implementation notes, the full call-site audit and the known limitations are below.
 
@@ -15,9 +20,9 @@ Implementation notes, the full call-site audit and the known limitations are bel
 
 | Piece | Location |
 | --- | --- |
-| Persisted keys | `Settings.KEY_EMERGENCY_MODE_DISABLE_PROFILE_PHOTOS` (`unsorted/Settings.java`) |
+| Persisted keys | `Settings.KEY_EMERGENCY_MODE_DISABLE_*` (`unsorted/Settings.java`) — one boolean per switch |
 | Cached flags | `EmergencyMode.flags` — one `static volatile int`, one bit per switch |
-| Public API | `config/EmergencyMode.java` — `isProfilePhotosDisabled()`, `isEnabled(key)`, `setEnabled(key, value)` |
+| Public API | `config/EmergencyMode.java` — `isProfilePhotosDisabled()`, `isStickersDisabled()`, `isGifsDisabled()`, `isCustomEmojiDisabled()`, `isLinkPreviewsDisabled()`, `isEnabled(key)`, `setEnabled(key, value)` |
 | Restore | `Settings.init()` → `EmergencyMode.restore(this)` right after the database is opened |
 | Screen | `ui/EmergencyModeController.java` (`R.id.controller_emergencyMode`) |
 
@@ -38,15 +43,40 @@ The persisted state is restored before any avatar can be requested: `Settings` i
 Defense in depth — a missed call site on one layer is still caught by the next one. Layers are listed
 from the narrowest common path (root) to the leaves.
 
+### Layer 0 — TDLib client interceptor (absolute root)
+
+`EmergencyMode.ClientInterceptor` is installed with `Client.setInterceptor(...)` in
+`TdlibManager.modifyClient`, i.e. **inside** the TDLib client of every account. The interceptor runs
+before a function is handed to TDLib, so a blocked function never reaches the network — whatever screen,
+background task or third-party code issued it. The caller receives an empty answer
+(`Stickers`/`StickerSets`/`Animations` with no items) or `TdApi.Error(404)`, so existing UI code keeps
+working without extra checks.
+
+| Switch | Intercepted functions |
+| --- | --- |
+| Stickers | `GetStickerSet`, `GetStickers`, `GetRecentStickers`, `GetFavoriteStickers`, `SearchStickers`, `GetInstalledStickerSets`, `SearchInstalledStickerSets`, `GetArchivedStickerSets`, `SearchStickerSets`, `GetTrendingStickerSets` |
+| Custom & animated emoji | `GetCustomEmojiStickers`, `GetAnimatedEmoji`, `GetStickerSet` (a sticker set also carries custom emoji) |
+| GIFs | `GetSavedAnimations` |
+| Link previews | `GetLinkPreview`, `GetWebPageInstantView` |
+
+Because the interceptor is set on the client, it also protects code paths that call `client.send(...)`
+directly, bypassing `Tdlib.send(...)`.
+
 ### Layer 1 — loader (root): `ImageLoader` / `GifBridge`
 
 * Every avatar `ImageFile`/`GifFile` is marked with `setIsAvatar(true)` at creation
   (`ImageFile.FLAG_IS_AVATAR`, `GifFile.FLAG_IS_AVATAR`).
-* `ImageLoader.requestFile(...)` returns **before** any actor, watcher, `DownloadFile` or worker entry is
-  created when the file is an avatar and the switch is on. Since `ImageThread`, `downloadFilePersistent`,
-  `ImageActor` and `GifActor` are only reachable through `requestFile`, no avatar download request can be
-  created or queued while the switch is on — no matter which screen asks for it.
-* `GifBridge.requestFile(...)` does the same for animated chat photos (the `.tgs`/`.webm` avatar animations).
+* Every other file that belongs to a switch is tagged with `setEmergencyKind(EmergencyMode.KIND_*)`
+  (`ImageFile.emergencyKind`, `GifFile.emergencyKind`). `GifFile` classifies itself in its constructors:
+  `TdApi.Animation` → `KIND_GIF`, `TdApi.Sticker` → `KIND_STICKER`/`KIND_CUSTOM_EMOJI`,
+  `TdApi.StickerFormat` → `KIND_STICKER`. The default (`KIND_NONE`) means "not affected".
+* `ImageLoader.requestFile(...)` and `GifBridge.requestFile(...)` return **before** any actor, watcher,
+  `DownloadFile` or worker entry is created when `file.isBlockedByEmergencyMode()` is true. Since
+  `ImageThread`, `downloadFilePersistent`, `ImageActor` and `GifActor` are only reachable through
+  `requestFile`, no blocked download can be created or queued while a switch is on — no matter which
+  screen asks for it.
+* `ImageLoader.cancelBlockedDownloads()` and `GifBridge.cancelBlockedFiles()` cancel whatever was already
+  queued or in flight when a switch is flipped.
 
 ### Layer 2 — avatar file factories
 
@@ -103,6 +133,24 @@ avatar pre-download (the only raw `DownloadFile` calls for avatars outside the l
 when the switch is on, so notification large icons, `Person` icons, call notifications and launcher/Direct
 Share shortcuts get the colored initials icon. `TdlibNotificationStyle` passes `null` avatar files instead of
 `user.profilePhoto.small` / `chat.photo.small` as well.
+
+---
+
+### Layer 6 — content rendering (stickers, GIFs, custom emoji, link previews)
+
+Files are gated twice — at creation and at request time — and the UI paints the replacement instead of
+the missing file:
+
+| Content | Creation is skipped | Fallback painted |
+| --- | --- | --- |
+| Sticker in a message | `TGMessageSticker.Representation.setSticker` (no `ImageFile`/`GifFile` at all), `requestFiles` clears the receivers | `EmergencyMode.drawStickerPlaceholder` — the Unicode emoji of the sticker, or a blank rectangle |
+| Sticker anywhere else | `TGStickerObj.set` / `getFullImage` / `getPreviewAnimation` / `getFullAnimation` / `getPremiumFullAnimation` return `null` | existing "no sticker" branch |
+| GIF / animation | `MediaWrapper.setAnimation` (no target `GifFile`, no preview), `TGWebPage` for link-preview GIFs | blank rectangle in `MediaWrapper.draw`, `GifReceiver` placeholder elsewhere |
+| Custom emoji in text | `CustomEmojiSpanImpl.isCustomEmoji()` returns `false` → the span behaves like a regular emoji; `prepareCustomEmoji` never builds a `ComplexMediaItemCustomEmoji`; `TdlibEmojiManager.requestData` returns immediately | the Unicode `EmojiInfo` of the span (base `EmojiSpanImpl.drawEmoji`) |
+| Link preview | `MessagesController.takeOutputLinkPreviewOptions` returns `isDisabled = true`; `TGWebPage` skips `setBigPhoto`/`setSmallMedia`/`buildGif`; `helper/LinkPreview` never sends `GetLinkPreview` | site name / title / description only |
+
+Every switch is independent: custom emoji are stickers internally, but they are controlled by the
+custom-emoji switch only (`EmergencyMode.isStickerHidden` checks `TdApi.StickerTypeCustomEmoji`).
 
 ---
 
@@ -177,6 +225,12 @@ The screen is fully data-driven, so no layout or adapter changes are needed.
   (run `50087129407`, artifact `telegram-x-emergency-mode-arm64-release`, 33 915 992 bytes).
   The one compile error found by that build — an assigned parameter captured by a lambda in
   `MediaCellView.requestImage` — was fixed in `bd1f04c`.
+* The content switches (stickers / GIFs / custom emoji / link previews) were verified the same way:
+  run `50123128569` built `d2e905f` successfully and published release
+  `emergency-mode-d2e905f7` (`Telegram-X-0.29.3.1838-arm64-v8a.apk`, 61 075 610 bytes +
+  `SHA256SUMS.txt`). The first attempt (`853d8ec`) failed with two `cannot find symbol` errors,
+  because `TdApi.Sticker` has no `type` field: custom emoji are detected through
+  `TdApi.Sticker.fullType` (`StickerFullTypeCustomEmoji`).
 * Runtime verification (zero download requests on a device) still needs the APK to be installed and
   observed; see section 7 and the APK published on the Releases page.
 

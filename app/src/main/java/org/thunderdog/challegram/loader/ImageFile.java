@@ -21,6 +21,7 @@ import androidx.annotation.Nullable;
 import androidx.palette.graphics.Palette;
 
 import org.drinkless.tdlib.TdApi;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.TD;
 import org.thunderdog.challegram.mediaview.crop.CropState;
 import org.thunderdog.challegram.mediaview.data.FiltersState;
@@ -177,6 +178,33 @@ public class ImageFile {
 
   public boolean isAvatar () {
     return (flags & FLAG_IS_AVATAR) != 0;
+  }
+
+  // Emergency Mode
+
+  private int emergencyKind = EmergencyMode.KIND_NONE;
+
+  /**
+   * Classifies this file, so {@link ImageLoader} refuses to download it
+   * while the corresponding Emergency Mode switch is on.
+   */
+  public void setEmergencyKind (int emergencyKind) {
+    this.emergencyKind = emergencyKind;
+  }
+
+  public int getEmergencyKind () {
+    return emergencyKind;
+  }
+
+  /**
+   * @return Whether Emergency Mode forbids downloading this file.
+   * Checked right before a request reaches the loader, so nothing is sent to the server.
+   */
+  public boolean isBlockedByEmergencyMode () {
+    if (isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
+      return true;
+    }
+    return EmergencyMode.isDownloadBlocked(emergencyKind);
   }
 
   public void setNeedCancellation (boolean onlyPending) {

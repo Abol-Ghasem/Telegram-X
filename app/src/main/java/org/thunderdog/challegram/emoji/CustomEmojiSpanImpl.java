@@ -23,6 +23,7 @@ import android.view.View;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.data.ComplexMediaItem;
 import org.thunderdog.challegram.data.ComplexMediaItemCustomEmoji;
 import org.thunderdog.challegram.loader.ComplexReceiver;
@@ -49,7 +50,8 @@ public class CustomEmojiSpanImpl extends EmojiSpanImpl implements TdlibEmojiMana
     this.surfaceProvider = surfaceProvider;
     this.tdlib = tdlib;
     this.customEmojiId = customEmojiId;
-    if (customEmojiId != 0) {
+    if (customEmojiId != 0 && !EmergencyMode.isCustomEmojiDisabled()) {
+      // Emergency Mode: custom emoji are never requested from the server
       setCustomEmoji(tdlib.emoji().findOrPostponeRequest(customEmojiId, this));
     }
   }
@@ -61,6 +63,10 @@ public class CustomEmojiSpanImpl extends EmojiSpanImpl implements TdlibEmojiMana
 
   @Override
   public boolean isCustomEmoji () {
+    if (EmergencyMode.isCustomEmojiDisabled()) {
+      // Emergency Mode: the span behaves like a regular Unicode emoji
+      return false;
+    }
     return customEmoji == null || !customEmoji.isNotFound();
   }
 
@@ -102,6 +108,11 @@ public class CustomEmojiSpanImpl extends EmojiSpanImpl implements TdlibEmojiMana
 
   @Override
   protected void drawEmoji (Canvas c, float centerX, float centerY, int emojiSize, int alpha) {
+    if (EmergencyMode.isCustomEmojiDisabled()) {
+      // Emergency Mode: paints the Unicode counterpart instead of the custom emoji
+      super.drawEmoji(c, centerX, centerY, emojiSize, alpha);
+      return;
+    }
     int left = (int) (centerX - emojiSize / 2f);
     int top = (int) (centerY - emojiSize / 2f);
     int right = left + emojiSize;
@@ -146,6 +157,9 @@ public class CustomEmojiSpanImpl extends EmojiSpanImpl implements TdlibEmojiMana
 
   @Override
   public void onOverlayDraw (Canvas c, View view, Layout layout) {
+    if (EmergencyMode.isCustomEmojiDisabled()) {
+      return;
+    }
     if (customEmoji == null || customEmoji.isNotFound() || isDestroyed) {
       return;
     }
@@ -203,7 +217,7 @@ public class CustomEmojiSpanImpl extends EmojiSpanImpl implements TdlibEmojiMana
       attachedToMediaKey = -1;
       customEmojiSize = 0;
     }
-    if (!isDestroyed && size > 0) {
+    if (!isDestroyed && size > 0 && !EmergencyMode.isCustomEmojiDisabled()) {
       if (customEmoji == null) {
         requestCustomEmoji();
       } else if (!customEmoji.isNotFound()) {

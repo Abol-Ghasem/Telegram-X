@@ -310,6 +310,10 @@ public class Settings {
 
   // Emergency Mode: one key per switch, see EmergencyMode
   public static final String KEY_EMERGENCY_MODE_DISABLE_PROFILE_PHOTOS = "settings_emergency_disable_profile_photos";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_STICKERS = "settings_emergency_disable_stickers";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_GIFS = "settings_emergency_disable_gifs";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_CUSTOM_EMOJI = "settings_emergency_disable_custom_emoji";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS = "settings_emergency_disable_link_previews";
 
   public static final String KEY_LOG_SETTINGS = "log_settings";
   public static final String KEY_LOG_LEVEL = "log_level";

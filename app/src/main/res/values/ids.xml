@@ -506,6 +506,10 @@
   <item type="id" name="btn_chatSettings" />
   <item type="id" name="btn_emergencyMode" />
   <item type="id" name="btn_emergencyDisableProfilePhotos" />
+  <item type="id" name="btn_emergencyDisableStickers" />
+  <item type="id" name="btn_emergencyDisableGifs" />
+  <item type="id" name="btn_emergencyDisableCustomEmoji" />
+  <item type="id" name="btn_emergencyDisableLinkPreviews" />
   <item type="id" name="btn_devices" />
   <item type="id" name="btn_notificationSettings" />
   <item type="id" name="btn_callSettings" />
