@@ -29,6 +29,7 @@ import org.thunderdog.challegram.emoji.EmojiInfo;
 import org.thunderdog.challegram.loader.AvatarReceiver;
 import org.thunderdog.challegram.loader.ImageLoader;
 import org.thunderdog.challegram.loader.gif.GifBridge;
+import org.thunderdog.challegram.telegram.TdlibManager;
 import org.thunderdog.challegram.tool.Paints;
 import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
@@ -58,7 +59,15 @@ public final class EmergencyMode {
     Settings.KEY_EMERGENCY_MODE_DISABLE_STICKERS,
     Settings.KEY_EMERGENCY_MODE_DISABLE_GIFS,
     Settings.KEY_EMERGENCY_MODE_DISABLE_CUSTOM_EMOJI,
-    Settings.KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS
+    Settings.KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_NETWORK,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_WALLPAPERS,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_CHAT_PREVIEWS,
+    Settings.KEY_EMERGENCY_MODE_BLOCK_INLINE_BOTS,
+    Settings.KEY_EMERGENCY_MODE_TEXT_ONLY,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_STICKER_PANELS,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_REACTION_ANIMATIONS,
+    Settings.KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY
   };
 
   public static final int INDEX_DISABLE_PROFILE_PHOTOS = 0;
@@ -66,6 +75,14 @@ public final class EmergencyMode {
   public static final int INDEX_DISABLE_GIFS = 2;
   public static final int INDEX_DISABLE_CUSTOM_EMOJI = 3;
   public static final int INDEX_DISABLE_LINK_PREVIEWS = 4;
+  public static final int INDEX_DISABLE_NETWORK = 5;
+  public static final int INDEX_DISABLE_WALLPAPERS = 6;
+  public static final int INDEX_DISABLE_CHAT_PREVIEWS = 7;
+  public static final int INDEX_BLOCK_INLINE_BOTS = 8;
+  public static final int INDEX_TEXT_ONLY = 9;
+  public static final int INDEX_DISABLE_STICKER_PANELS = 10;
+  public static final int INDEX_DISABLE_REACTION_ANIMATIONS = 11;
+  public static final int INDEX_DISABLE_AUTOPLAY = 12;
 
   /**
    * Kind of remote content a file belongs to, see {@code ImageFile#setEmergencyKind(int)}
@@ -118,6 +135,61 @@ public final class EmergencyMode {
     return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_LINK_PREVIEWS);
   }
 
+  /**
+   * Offline mode: every TDLib client is given {@code NetworkTypeNone}, so the app becomes offline
+   * without losing the messages it already has. The system network type is remembered and restored
+   * as soon as the switch is turned off.
+   */
+  @AnyThread
+  public static boolean isNetworkDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_NETWORK);
+  }
+
+  /** Chat wallpapers & backgrounds (images and animations) are never downloaded. */
+  @AnyThread
+  public static boolean isWallpapersDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_WALLPAPERS);
+  }
+
+  /** The chat list does not request or paint media of message previews (custom emoji, reactions, statuses). */
+  @AnyThread
+  public static boolean isChatPreviewsDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_CHAT_PREVIEWS);
+  }
+
+  /** Inline bots & inline search results are never requested. */
+  @AnyThread
+  public static boolean isInlineBotsBlocked () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_BLOCK_INLINE_BOTS);
+  }
+
+  /**
+   * Text-only mode: no image or animation is downloaded at all, whatever its kind.
+   * The strongest switch of the screen — it implies every other content switch.
+   */
+  @AnyThread
+  public static boolean isTextOnly () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_TEXT_ONLY);
+  }
+
+  /** Sticker & emoji panels do not prefetch categories, trending, recent or favorite stickers. */
+  @AnyThread
+  public static boolean isStickerPanelsDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_STICKER_PANELS);
+  }
+
+  /** Reaction animations and emoji statuses are neither requested nor painted. */
+  @AnyThread
+  public static boolean isReactionAnimationsDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_REACTION_ANIMATIONS);
+  }
+
+  /** GIFs and other animations are not played automatically: only a static preview is shown. */
+  @AnyThread
+  public static boolean isAutoplayDisabled () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_AUTOPLAY);
+  }
+
   // Per-file classification
 
   @AnyThread
@@ -143,6 +215,10 @@ public final class EmergencyMode {
    */
   @AnyThread
   public static boolean isDownloadBlocked (int kind) {
+    if (isTextOnly()) {
+      // Text-only mode: nothing is downloaded, not even files of an unknown kind
+      return true;
+    }
     return isKindDisabled(kind);
   }
 
@@ -235,6 +311,8 @@ public final class EmergencyMode {
     // and the receivers skip the request while the switch is on.
     ImageLoader.instance().cancelBlockedDownloads();
     GifBridge.instance().cancelBlockedFiles();
+    // Offline mode: pushes NetworkTypeNone to every running client (or restores the real type)
+    TdlibManager.instance().applyEmergencyNetworkPolicy();
   }
 
   // Placeholders
@@ -279,8 +357,10 @@ public final class EmergencyMode {
     public TdApi.Object intercept (TdApi.Function<?> query) {
       final int constructor = query.getConstructor();
 
-      // Stickers: no sticker set, no sticker search, no sticker list is ever requested
-      // A sticker set can also carry custom emoji, so it is blocked when either switch is on
+      // Text-only mode: nothing that carries media is ever requested
+      // (DownloadFile is prevented by the loader, the functions below would otherwise fetch metadata)
+
+      // Stickers: a sticker set can also carry custom emoji, so it is blocked when either switch is on
       if ((isStickersDisabled() || isCustomEmojiDisabled()) && constructor == TdApi.GetStickerSet.CONSTRUCTOR) {
         return new TdApi.Error(404, "Not Found");
       }
@@ -295,8 +375,9 @@ public final class EmergencyMode {
           case TdApi.SearchInstalledStickerSets.CONSTRUCTOR:
           case TdApi.GetArchivedStickerSets.CONSTRUCTOR:
           case TdApi.SearchStickerSets.CONSTRUCTOR:
-          case TdApi.GetTrendingStickerSets.CONSTRUCTOR:
             return emptyStickerSets();
+          case TdApi.GetTrendingStickerSets.CONSTRUCTOR:
+            return emptyTrendingStickerSets();
           default:
             break;
         }
@@ -334,6 +415,62 @@ public final class EmergencyMode {
         }
       }
 
+      // Inline bots & inline search results
+      if (isInlineBotsBlocked() && constructor == TdApi.GetInlineQueryResults.CONSTRUCTOR) {
+        TdApi.InlineQueryResults results = new TdApi.InlineQueryResults();
+        results.results = new TdApi.InlineQueryResult[0];
+        results.nextOffset = "";
+        return results;
+      }
+
+      // Sticker & emoji panels: no categories, no trending, no recent/favorite stickers
+      if (isStickerPanelsDisabled()) {
+        switch (constructor) {
+          case TdApi.GetRecentStickers.CONSTRUCTOR:
+          case TdApi.GetFavoriteStickers.CONSTRUCTOR:
+          case TdApi.SearchStickers.CONSTRUCTOR:
+            return emptyStickers();
+          case TdApi.GetTrendingStickerSets.CONSTRUCTOR:
+            return emptyTrendingStickerSets();
+          case TdApi.GetEmojiCategories.CONSTRUCTOR: {
+            TdApi.EmojiCategories categories = new TdApi.EmojiCategories();
+            categories.categories = new TdApi.EmojiCategory[0];
+            return categories;
+          }
+          default:
+            break;
+        }
+      }
+
+      // Reactions & emoji statuses
+      if (isReactionAnimationsDisabled()) {
+        switch (constructor) {
+          case TdApi.GetCustomEmojiReactionAnimations.CONSTRUCTOR:
+            return emptyStickers();
+          case TdApi.GetThemedEmojiStatuses.CONSTRUCTOR:
+          case TdApi.GetDefaultEmojiStatuses.CONSTRUCTOR: {
+            TdApi.EmojiStatusCustomEmojis statuses = new TdApi.EmojiStatusCustomEmojis();
+            statuses.customEmojiIds = new long[0];
+            return statuses;
+          }
+          case TdApi.GetRecentEmojiStatuses.CONSTRUCTOR: {
+            TdApi.EmojiStatuses statuses = new TdApi.EmojiStatuses();
+            statuses.emojiStatuses = new TdApi.EmojiStatus[0];
+            return statuses;
+          }
+          case TdApi.GetInstalledStickerSets.CONSTRUCTOR: {
+            // The reaction & emoji status pickers only ever ask for custom emoji sets
+            TdApi.GetInstalledStickerSets function = (TdApi.GetInstalledStickerSets) query;
+            if (function.stickerType != null && function.stickerType.getConstructor() == TdApi.StickerTypeCustomEmoji.CONSTRUCTOR) {
+              return emptyStickerSets();
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      }
+
       return null;
     }
 
@@ -345,6 +482,12 @@ public final class EmergencyMode {
 
     private static TdApi.Object emptyStickerSets () {
       TdApi.StickerSets sets = new TdApi.StickerSets();
+      sets.sets = new TdApi.StickerSetInfo[0];
+      return sets;
+    }
+
+    private static TdApi.Object emptyTrendingStickerSets () {
+      TdApi.TrendingStickerSets sets = new TdApi.TrendingStickerSets();
       sets.sets = new TdApi.StickerSetInfo[0];
       return sets;
     }

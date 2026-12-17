@@ -32,6 +32,7 @@ import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.R;
 import org.thunderdog.challegram.U;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.core.WatchDog;
 import org.thunderdog.challegram.data.TD;
@@ -847,7 +848,20 @@ public class TdlibFilesManager implements GlobalConnectionListener {
     downloadFile(file, PRIORITY_USER_REQUEST_DOWNLOAD, null);
   }
 
+  /**
+   * @return Whether Emergency Mode forbids downloading this file.
+   * Text-only mode is the only switch that blocks downloads at this level,
+   * because it must also cover files requested by {@link org.thunderdog.challegram.widget.FileProgressComponent}.
+   */
+  private static boolean isBlockedByEmergencyMode (@Nullable TdApi.File file) {
+    return file != null && EmergencyMode.isTextOnly() && !TD.isFileLoaded(file);
+  }
+
   public void downloadFile (@NonNull TdApi.File file, @IntRange(from = 1, to = 32) int priority, @Nullable Tdlib.ResultHandler<TdApi.File> handler) {
+    if (isBlockedByEmergencyMode(file)) {
+      // Emergency Mode: text-only mode never downloads anything
+      return;
+    }
     synchronized (this) {
       long offset = 0;
       long limit = LIMIT_MAX;

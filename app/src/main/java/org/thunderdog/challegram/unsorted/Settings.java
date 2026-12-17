@@ -314,6 +314,14 @@ public class Settings {
   public static final String KEY_EMERGENCY_MODE_DISABLE_GIFS = "settings_emergency_disable_gifs";
   public static final String KEY_EMERGENCY_MODE_DISABLE_CUSTOM_EMOJI = "settings_emergency_disable_custom_emoji";
   public static final String KEY_EMERGENCY_MODE_DISABLE_LINK_PREVIEWS = "settings_emergency_disable_link_previews";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_NETWORK = "settings_emergency_disable_network";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_WALLPAPERS = "settings_emergency_disable_wallpapers";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_CHAT_PREVIEWS = "settings_emergency_disable_chat_previews";
+  public static final String KEY_EMERGENCY_MODE_BLOCK_INLINE_BOTS = "settings_emergency_block_inline_bots";
+  public static final String KEY_EMERGENCY_MODE_TEXT_ONLY = "settings_emergency_text_only";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_STICKER_PANELS = "settings_emergency_disable_sticker_panels";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_REACTION_ANIMATIONS = "settings_emergency_disable_reaction_animations";
+  public static final String KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY = "settings_emergency_disable_autoplay";
 
   public static final String KEY_LOG_SETTINGS = "log_settings";
   public static final String KEY_LOG_LEVEL = "log_level";

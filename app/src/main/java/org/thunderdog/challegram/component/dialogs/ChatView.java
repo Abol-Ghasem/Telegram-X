@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.R;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.config.Config;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.AvatarPlaceholder;
@@ -415,6 +416,11 @@ public class ChatView extends BaseView implements TdlibSettingsManager.Preferenc
   }
 
   private void requestEmojiStatus () {
+    if (EmergencyMode.isChatPreviewsDisabled()) {
+      // Emergency Mode: the chat list never downloads emoji statuses
+      emojiStatusReceiver.clear();
+      return;
+    }
     EmojiStatusHelper.EmojiStatusDrawable text = chat != null ? chat.getEmojiStatus() : null;
     if (text != null) {
       text.requestMedia(emojiStatusReceiver);
@@ -428,6 +434,11 @@ public class ChatView extends BaseView implements TdlibSettingsManager.Preferenc
   }
 
   public void requestReactionFiles () {
+    if (EmergencyMode.isChatPreviewsDisabled()) {
+      // Emergency Mode: the chat list never downloads reactions
+      reactionsReceiver.clear();
+      return;
+    }
     if (chat != null) {
       chat.requestReactionFiles(reactionsReceiver);
     } else {
@@ -436,6 +447,11 @@ public class ChatView extends BaseView implements TdlibSettingsManager.Preferenc
   }
 
   private void requestTextContent () {
+    if (EmergencyMode.isChatPreviewsDisabled()) {
+      // Emergency Mode: the chat list never downloads media of message previews
+      textMediaReceiver.clear();
+      return;
+    }
     Text text = chat != null ? chat.getText() : null;
     if (text != null) {
       text.requestMedia(textMediaReceiver);

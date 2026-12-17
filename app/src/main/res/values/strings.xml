@@ -6126,4 +6126,20 @@
   <string name="EmergencyDisableCustomEmojiInfo">Never download or show custom and animated emoji, emoji statuses and reactions. Custom emoji are replaced with their Unicode counterpart, and the sticker sets behind them are not requested from the server.</string>
   <string name="EmergencyDisableLinkPreviews">Disable link previews</string>
   <string name="EmergencyDisableLinkPreviewsInfo">Never let the server build a link preview for outgoing messages, never fetch instant views, and hide previews of already received messages.</string>
+  <string name="EmergencyDisableNetwork">Offline mode</string>
+  <string name="EmergencyDisableNetworkInfo">Give Telegram no network access at all: no sync, no updates, no downloads, no uploads. Already downloaded messages stay readable; everything is resumed as soon as the switch is turned off.</string>
+  <string name="EmergencyDisableWallpapers">Disable wallpapers &amp; backgrounds</string>
+  <string name="EmergencyDisableWallpapersInfo">Never download chat wallpapers and background patterns, including animated ones. Chats use the plain theme color instead.</string>
+  <string name="EmergencyDisableChatPreviews">Disable chat list previews</string>
+  <string name="EmergencyDisableChatPreviewsInfo">The chat list does not download anything to build message previews: no custom emoji, no reactions, no emoji statuses. Text previews stay visible.</string>
+  <string name="EmergencyBlockInlineBots">Block inline bots &amp; inline search</string>
+  <string name="EmergencyBlockInlineBotsInfo">Never request inline query results, so inline bots (including inline sticker, GIF and location search) return nothing and no preview media is downloaded.</string>
+  <string name="EmergencyTextOnly">Text only mode</string>
+  <string name="EmergencyTextOnlyInfo">Download no images or animations at all, whatever they are: photos, videos thumbnails, stickers, GIFs, avatars, wallpapers. Text messages keep working. This is the strongest switch and it overrides the others.</string>
+  <string name="EmergencyDisableStickerPanels">No sticker panel preloading</string>
+  <string name="EmergencyDisableStickerPanelsInfo">The sticker and emoji panels do not prefetch categories, trending, recent or favorite stickers, and panel search is disabled. Packs are only fetched when you open them.</string>
+  <string name="EmergencyDisableReactionAnimations">Disable reactions &amp; emoji statuses</string>
+  <string name="EmergencyDisableReactionAnimationsInfo">Reaction animations and emoji statuses are neither downloaded nor displayed. Reactions fall back to a static image, and the lists of available reaction and status emoji are not requested.</string>
+  <string name="EmergencyDisableAutoplay">Disable autoplay of GIFs</string>
+  <string name="EmergencyDisableAutoplayInfo">GIFs and animations are not downloaded or played automatically: only their static preview is shown. Tap a GIF to open and play it on demand.</string>
 </resources>

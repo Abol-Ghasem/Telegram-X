@@ -25,6 +25,7 @@ import androidx.annotation.RequiresApi;
 import org.drinkless.tdlib.TdApi;
 import org.thunderdog.challegram.Log;
 import org.thunderdog.challegram.config.Config;
+import org.thunderdog.challegram.config.EmergencyMode;
 import org.thunderdog.challegram.telegram.TdlibManager;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.unsorted.AppContext;
@@ -383,7 +384,9 @@ public class WatchDog {
       }
     }
 
-    if (Settings.instance().forceDisableNetwork()) {
+    if (Settings.instance().forceDisableNetwork() || EmergencyMode.isNetworkDisabled()) {
+      // Emergency Mode: offline mode also hides the network from the connection watcher,
+      // so no background task schedules network work
       chosenNetworkInfo = null;
       chosenNetwork = null;
       isOnline = false;
