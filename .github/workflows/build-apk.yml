@@ -95,10 +95,17 @@ jobs:
               echo "Pinned Rust toolchain is unavailable, falling back to the newest stable"
               TARGETS=aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
               rustup toolchain install stable --profile minimal --component rust-src --target "$TARGETS"
+              # The build looks for toolchains/<version.rust>-<host>, so the toolchain must be
+              # installed by its version number, not by the "stable" channel alias.
               NEW_VERSION="$(rustc +stable --version | cut -d ' ' -f 2)"
-              echo "Using Rust $NEW_VERSION"
+              echo "Installing Rust $NEW_VERSION as a versioned toolchain"
+              rustup toolchain install "$NEW_VERSION" --profile minimal --component rust-src --target "$TARGETS"
               sed -i "s/^version\.rust=.*/version.rust=${NEW_VERSION}/" version.properties
             fi
+            RUST_VERSION="$(scripts/./read-property.sh version.properties version.rust)"
+            RUST_DIR="$(rustup show home)"
+            ls "$RUST_DIR/toolchains"
+            test -d "$(ls -d "$RUST_DIR"/toolchains/"$RUST_VERSION"-* | head -n 1)"
             grep '^version.rust=' version.properties
           ) 2>&1 | tee "$CI_LOG_DIR/rust.log"
 
