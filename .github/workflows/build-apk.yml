@@ -1,0 +1,159 @@
+name: Build APK
+
+# Builds a single-ABI APK of this fork, so the Emergency Mode changes can be
+# verified on a device without a local 5+ GB toolchain.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   TELEGRAM_API_ID    – API id from https://core.telegram.org/api/obtaining_api_id
+#   TELEGRAM_API_HASH  – API hash from the same page
+#
+# Optional secrets (used only for `release` builds):
+#   KEYSTORE_BASE64    – `base64 -w0 keystore.jks`
+#   KEYSTORE_PASSWORD  – keystore password
+#   KEY_ALIAS          – key alias inside the keystore
+#   KEY_PASSWORD       – password of that key
+#
+# If the API secrets are missing, the build falls back to the sample credentials
+# of local.properties.sample: the APK compiles and installs, but Telegram servers
+# will reject the login.
+#
+# If the keystore secrets are missing, `release` builds are signed with a
+# throwaway keystore generated right in the workflow. Such an APK cannot be
+# installed over the official Telegram X (different signature): uninstall the
+# existing app first (the `applicationId` is intentionally left unchanged).
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        type: choice
+        options: [ release, debug ]
+        default: release
+      abi:
+        description: 'Single ABI to build (arm64, arm32 or x64)'
+        type: choice
+        options: [ arm64, arm32, x64 ]
+        default: arm64
+  push:
+    branches:
+      - 'arena/**'
+    paths:
+      - 'app/src/**'
+      - 'version.properties'
+      - '.github/workflows/build-apk.yml'
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc \
+            "$AGENT_TOOLSDIRECTORY" 2>/dev/null || true
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+          fetch-depth: 1
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Rust
+        run: |
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install Rust toolchain of version.rust
+        run: scripts/setup-rust.sh
+
+      - name: Set up Android SDK & NDK
+        run: scripts/setup-sdk.sh
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+
+      - name: local.properties
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          RUST_DIR="$(rustup show home)"
+          API_ID="${API_ID:-94575}"
+          API_HASH="${API_HASH:-a3406de8d171bb422bb6ddf3bbd800e2}"
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_SDK_ROOT
+          rust.dir=$RUST_DIR
+          org.gradle.workers.max=4
+          app.id=org.thunderdog.challegram
+          app.name=Telegram X
+          app.download_url=https://telegram.org/dlx
+          app.sources_url=${{ github.server_url }}/${{ github.repository }}
+          telegram.api_id=$API_ID
+          telegram.api_hash=$API_HASH
+          EOF
+
+      - name: Keystore
+        if: ${{ inputs.build_type != 'debug' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No keystore secret provided, generating a throwaway keystore"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/throwaway.jks" \
+              -alias tgx -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass throwaway -keypass throwaway \
+              -dname "CN=Telegram X Emergency Mode Build, O=Fork, C=US"
+            KEYSTORE_PASSWORD=throwaway
+            KEY_ALIAS=tgx
+            KEY_PASSWORD=throwaway
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/throwaway.jks"
+          fi
+          cat > "$RUNNER_TEMP/keystore.properties" <<EOF
+          keystore.file=$RUNNER_TEMP/throwaway.jks
+          keystore.password=$KEYSTORE_PASSWORD
+          key.alias=$KEY_ALIAS
+          key.password=$KEY_PASSWORD
+          EOF
+          echo "keystore.file=$RUNNER_TEMP/keystore.properties" >> local.properties
+
+      - name: Build
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          ABI: ${{ inputs.abi }}
+        run: |
+          set -e
+          BUILD_TYPE="${BUILD_TYPE:-release}"
+          ABI="${ABI:-arm64}"
+          SUFFIX="$(echo "${BUILD_TYPE:0:1}" | tr '[:lower:]' '[:upper:]')${BUILD_TYPE:1}"
+          ./gradlew --no-daemon -Pabi="$ABI" ":app:assembleLatest${SUFFIX}"
+
+      - name: Collect APKs
+        run: |
+          mkdir -p artifacts
+          find app/build/outputs/apk -name '*.apk' -exec cp {} artifacts/ \;
+          ls -l artifacts
+          sha256sum artifacts/*.apk | tee artifacts/SHA256SUMS.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-x-emergency-mode-${{ inputs.abi || 'arm64' }}-${{ inputs.build_type || 'release' }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
