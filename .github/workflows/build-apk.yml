@@ -214,13 +214,30 @@ jobs:
           ABI: ${{ inputs.abi }}
         run: |
           set -o pipefail
-          (
-            set -e
-            BUILD_TYPE="${BUILD_TYPE:-release}"
-            ABI="${ABI:-arm64}"
-            SUFFIX="$(echo "${BUILD_TYPE:0:1}" | tr '[:lower:]' '[:upper:]')${BUILD_TYPE:1}"
-            ./gradlew --no-daemon --stacktrace -Pabi="$ABI" ":app:assembleLatest${SUFFIX}"
-          ) 2>&1 | tee "$CI_LOG_DIR/build.log"
+          BUILD_TYPE="${BUILD_TYPE:-release}"
+          ABI="${ABI:-arm64}"
+          SUFFIX="$(echo "${BUILD_TYPE:0:1}" | tr '[:lower:]' '[:upper:]')${BUILD_TYPE:1}"
+          GRADLE="./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.internal.http.connectionTimeout=60000 \
+            -Dorg.gradle.internal.http.socketTimeout=60000 \
+            -Pabi=${ABI} :app:assembleLatest${SUFFIX}"
+          attempt=1
+          while true; do
+            echo "=== Build attempt ${attempt} ==="
+            if ${GRADLE} 2>&1 | tee -a "$CI_LOG_DIR/build.log"; then
+              exit 0
+            fi
+            # Dependency resolution of the Maven Central / plugin portal mirrors is occasionally
+            # flaky on CI runners, so a network-only failure is retried before giving up.
+            if [ "${attempt}" -ge 3 ] || ! grep -qE \
+              'Could not resolve|Could not parse POM|ModuleVersionNotFound|Read timed out|Connection reset|Could not GET|Could not HEAD|Remote host terminated' \
+              "$CI_LOG_DIR/build.log"; then
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "Network failure, retrying in 45s"
+            sleep 45
+          done
 
       - name: Collect APKs
         if: success()
