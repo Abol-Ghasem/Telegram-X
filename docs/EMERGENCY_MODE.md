@@ -249,6 +249,13 @@ The screen is fully data-driven, so no layout or adapter changes are needed.
   `SHA256SUMS.txt`). The first attempt (`853d8ec`) failed with two `cannot find symbol` errors,
   because `TdApi.Sticker` has no `type` field: custom emoji are detected through
   `TdApi.Sticker.fullType` (`StickerFullTypeCustomEmoji`).
+* The eight data-saving switches (offline mode, wallpapers, chat previews, inline bots, text only,
+  sticker panels, reactions & statuses, autoplay) were verified the same way: run `50144361457` built
+  `3f600ba` on the first attempt and published release `emergency-mode-3f600ba6`
+  (`Telegram-X-0.29.3.1838-arm64-v8a.apk`, 61 078 682 bytes + `SHA256SUMS.txt`).
+  While implementing them, a latent bug of the previous iteration was found and fixed:
+  `GetTrendingStickerSets` returns `TdApi.TrendingStickerSets`, not `TdApi.StickerSets`, so the empty
+  answer used to be of the wrong type and would have caused a `ClassCastException`.
 * Runtime verification (zero download requests on a device) still needs the APK to be installed and
   observed; see section 7 and the APK published on the Releases page.
 
