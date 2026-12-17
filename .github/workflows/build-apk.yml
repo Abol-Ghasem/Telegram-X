@@ -256,6 +256,35 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Create release with the APK
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABI: ${{ inputs.abi || 'arm64' }}
+          GITHUB_BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="emergency-mode-${GITHUB_SHA:0:8}"
+          SUMS="$(cat artifacts/SHA256SUMS.txt)"
+          {
+            echo "Emergency Mode build of ${GITHUB_SHA:0:8} (branch ${GITHUB_BRANCH})."
+            echo
+            echo "Flavor: latest, ABI: ${ABI}, build type: release."
+            echo "applicationId: org.thunderdog.challegram (unchanged)."
+            echo
+            echo "Signed with a throwaway key, so uninstall the official Telegram X first:"
+            echo "the applicationId is unchanged, but the signature is not."
+            echo
+            echo '```'
+            echo "$SUMS"
+            echo '```'
+          } > /tmp/notes.md
+          gh release create "$TAG" artifacts/*.apk artifacts/SHA256SUMS.txt \
+            --title "Emergency Mode APK ${GITHUB_SHA:0:8}" --notes-file /tmp/notes.md --prerelease \
+            || gh release upload "$TAG" artifacts/*.apk artifacts/SHA256SUMS.txt --clobber
+          printf 'Build succeeded for %s\n\n%s\n' "$GITHUB_SHA" "$SUMS" > /tmp/body.txt
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -F body=@/tmp/body.txt > /dev/null || true
+
       - name: Publish failure diagnostics
         if: failure()
         env:

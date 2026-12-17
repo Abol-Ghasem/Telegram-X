@@ -184,7 +184,10 @@ The repository needs a full Android SDK + NDK + Rust toolchain and >5 GB of disk
    * `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` — required for an APK that can actually log in.
    * optionally `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` to sign with your own
      keystore. Without them the workflow generates a throwaway keystore.
-3. Download the artifact; `SHA256SUMS.txt` contains the checksum.
+3. Download the APK from the *Releases* page (the workflow publishes
+   `emergency-mode-<commit>` with the APK and `SHA256SUMS.txt`) or from the run's artifacts.
+4. Install: `adb install -r telegram-x-*.apk`, after uninstalling the official Telegram X if it is
+   installed (different signing key, same `applicationId`).
 
 The `applicationId` is intentionally **not** changed (`org.thunderdog.challegram`): Firebase/push keep
 working, but the APK is signed with a different key than the official Telegram X, so the official app must be
