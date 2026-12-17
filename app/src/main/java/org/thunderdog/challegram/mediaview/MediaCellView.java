@@ -1128,11 +1128,11 @@ public class MediaCellView extends ViewGroup implements
     requestImage(null, null);
   }
 
-  private void requestImage (MediaItem item, ImageFile imageFile) {
-    if (imageFile != null && imageFile.isAvatar() && EmergencyMode.isProfilePhotosDisabled()) {
-      // Emergency Mode: no download request must be created for a profile photo, even from the viewer
-      imageFile = null;
-    }
+  private void requestImage (MediaItem item, ImageFile requestedImageFile) {
+    // Emergency Mode: no download request must be created for a profile photo, even from the viewer.
+    // A separate (effectively final) variable is used, since the file below is captured by a lambda.
+    final ImageFile imageFile = requestedImageFile != null && requestedImageFile.isAvatar() &&
+      EmergencyMode.isProfilePhotosDisabled() ? null : requestedImageFile;
     if (this.requestedImage == imageFile) {
       return;
     }
