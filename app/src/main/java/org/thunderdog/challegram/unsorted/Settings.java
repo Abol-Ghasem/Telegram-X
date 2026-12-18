@@ -323,6 +323,11 @@ public class Settings {
   public static final String KEY_EMERGENCY_MODE_DISABLE_REACTION_ANIMATIONS = "settings_emergency_disable_reaction_animations";
   public static final String KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY = "settings_emergency_disable_autoplay";
 
+  /** Only chats from the per-account whitelist are allowed to receive updates. */
+  public static final String KEY_EMERGENCY_MODE_UPDATES_WHITELIST = "settings_emergency_updates_whitelist";
+  /** Prefix of the per-account whitelist of chat identifiers (long[]), see {@code EmergencyMode}. */
+  public static final String KEY_EMERGENCY_MODE_UPDATES_WHITELIST_CHATS = "settings_emergency_updates_whitelist_chats_";
+
   public static final String KEY_LOG_SETTINGS = "log_settings";
   public static final String KEY_LOG_LEVEL = "log_level";
   public static final String KEY_LOG_TAGS = "log_tags";

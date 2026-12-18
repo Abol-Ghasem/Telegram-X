@@ -10392,7 +10392,48 @@ public class Tdlib implements TdlibProvider, Settings.SettingsChangeListener, Da
     clientHolder().sendFakeUpdate(update);
   }
 
+  /**
+   * Chat scope of the updates that Emergency Mode's chat whitelist is allowed to drop.
+   *
+   * @return the chat the update belongs to, or {@code 0} when the update is not chat-scoped
+   */
+  private static long emergencyChatId (@NonNull TdApi.Update update) {
+    switch (update.getConstructor()) {
+      case TdApi.UpdateNewMessage.CONSTRUCTOR:
+        return ((TdApi.UpdateNewMessage) update).message.chatId;
+      case TdApi.UpdateChatLastMessage.CONSTRUCTOR:
+        return ((TdApi.UpdateChatLastMessage) update).chatId;
+      case TdApi.UpdateMessageContent.CONSTRUCTOR:
+        return ((TdApi.UpdateMessageContent) update).chatId;
+      case TdApi.UpdateMessageEdited.CONSTRUCTOR:
+        return ((TdApi.UpdateMessageEdited) update).chatId;
+      case TdApi.UpdateChatAction.CONSTRUCTOR:
+        return ((TdApi.UpdateChatAction) update).chatId;
+      default:
+        return 0;
+    }
+  }
+
+  /**
+   * Emergency Mode: drops chat-scoped updates of the chats that are not in the whitelist,
+   * so neither the chat list nor the media pipeline does any work for them.
+   * <p>
+   * Nothing is lost for the user: as soon as the chat is opened, {@code OpenChat}
+   * (see {@link #openChat(long, ViewController)}) makes every update of that chat allowed again,
+   * and the state is re-fetched from the server, so the chat catches up automatically.
+   */
+  private boolean isUpdateSuppressedByEmergencyMode (TdApi.Update update) {
+    if (!EmergencyMode.isUpdatesWhitelistOnly()) {
+      return false;
+    }
+    final long chatId = emergencyChatId(update);
+    return chatId != 0 && !EmergencyMode.isChatUpdatesAllowed(accountId(), chatId, isChatOpen(chatId));
+  }
+
   private void processUpdate (ClientHolder context, TdApi.Update update) {
+    if (isUpdateSuppressedByEmergencyMode(update)) {
+      return;
+    }
     switch (update.getConstructor()) {
       // Notifications
       case TdApi.UpdateHavePendingNotifications.CONSTRUCTOR:

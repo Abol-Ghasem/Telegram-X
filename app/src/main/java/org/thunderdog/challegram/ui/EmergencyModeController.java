@@ -137,6 +137,12 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
       R.string.EmergencyDisableAutoplay,
       R.string.EmergencyDisableAutoplayInfo,
       Settings.KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY
+    ),
+    new Switch(
+      R.id.btn_emergencyUpdatesWhitelist,
+      R.string.EmergencyUpdatesWhitelist,
+      R.string.EmergencyUpdatesWhitelistInfo,
+      Settings.KEY_EMERGENCY_MODE_UPDATES_WHITELIST
     )
   };
 
@@ -181,6 +187,9 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
         final Switch killSwitch = findSwitch(item.getId());
         if (killSwitch != null) {
           view.getToggler().setRadioEnabled(EmergencyMode.isEnabled(killSwitch.settingsKey), isUpdate);
+        } else if (item.getId() == R.id.btn_emergencyUpdatesWhitelistChats) {
+          final int count = EmergencyMode.getWhitelistedChatCount(tdlib.id());
+          view.setData(count > 0 ? Lang.getString(R.string.EmergencyUpdatesWhitelistValue, String.valueOf(count)) : Lang.getString(R.string.EmergencyUpdatesWhitelistNone));
         }
       }
     };
@@ -191,6 +200,11 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
       items.add(new ListItem(ListItem.TYPE_RADIO_SETTING, killSwitch.id, 0, killSwitch.titleRes));
       items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
       items.add(new ListItem(ListItem.TYPE_DESCRIPTION, 0, 0, killSwitch.subtitleRes));
+      if (killSwitch.id == R.id.btn_emergencyUpdatesWhitelist) {
+        items.add(new ListItem(ListItem.TYPE_SHADOW_TOP));
+        items.add(new ListItem(ListItem.TYPE_VALUED_SETTING, R.id.btn_emergencyUpdatesWhitelistChats, 0, R.string.EmergencyUpdatesWhitelistChats));
+        items.add(new ListItem(ListItem.TYPE_SHADOW_BOTTOM));
+      }
     }
     adapter.setItems(items.toArray(new ListItem[0]), false);
 
@@ -203,6 +217,19 @@ public class EmergencyModeController extends RecyclerViewController<Void> implem
     if (killSwitch != null) {
       final boolean enabled = adapter.toggleView(v);
       EmergencyMode.setEnabled(killSwitch.settingsKey, enabled);
+      return;
+    }
+    if (v.getId() == R.id.btn_emergencyUpdatesWhitelistChats) {
+      navigateTo(new EmergencyUpdatesChatsController(context, tdlib));
+    }
+  }
+
+  @Override
+  public void onPrepareToShow () {
+    super.onPrepareToShow();
+    if (adapter != null) {
+      // The whitelist may have been edited on the picker screen
+      adapter.updateValuedSettingById(R.id.btn_emergencyUpdatesWhitelistChats);
     }
   }
 }

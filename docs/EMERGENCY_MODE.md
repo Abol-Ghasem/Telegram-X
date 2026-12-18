@@ -19,6 +19,7 @@ and is applied instantly, without a restart:
 | **No sticker panel preloading** | The sticker/emoji panels do not fetch categories, trending, recent or favorite stickers, and panel search is disabled; packs are fetched only when opened. |
 | **Disable reactions & emoji statuses** | Reaction animations and emoji statuses are neither downloaded nor displayed: reactions fall back to their static image and the status disappears; the reaction/status pickers do not fetch custom emoji sets. |
 | **Disable autoplay of GIFs** | Animations are not downloaded or played automatically — only the static preview is shown; playing a GIF becomes a user action (open the viewer). |
+| **Update only selected chats** | Chat-scoped updates (`UpdateNewMessage`, `UpdateChatLastMessage`, `UpdateMessageContent`, `UpdateMessageEdited`, `UpdateChatAction`) are dropped for every chat outside the per-account whitelist. Those chats stay frozen — no new messages, no preview or order changes, no media pipeline work — until the user opens them. |
 
 Implementation notes, the full call-site audit and the known limitations are below.
 
@@ -278,3 +279,69 @@ The repository needs a full Android SDK + NDK + Rust toolchain and >5 GB of disk
 The `applicationId` is intentionally **not** changed (`org.thunderdog.challegram`): Firebase/push keep
 working, but the APK is signed with a different key than the official Telegram X, so the official app must be
 uninstalled before installing this build (the same is true for any fork build).
+
+---
+
+## 8. Chat update whitelist
+
+The only switch that is not a global boolean: it decides **which chats** may receive updates.
+
+| Piece | Location |
+| --- | --- |
+| Toggle | `Settings.KEY_EMERGENCY_MODE_UPDATES_WHITELIST` → `EmergencyMode.isUpdatesWhitelistOnly()` (bit `INDEX_UPDATES_WHITELIST`) |
+| Whitelist storage | `Settings.KEY_EMERGENCY_MODE_UPDATES_WHITELIST_CHATS + accountId` as a `long[]` (sorted), cached per account in `EmergencyMode.whitelists` and guarded by `whitelistMutex` |
+| Decision | `EmergencyMode.isChatUpdatesAllowed(accountId, chatId, chatIsOpen)` |
+| Enforcement | `Tdlib.processUpdate` — the single gateway of every TDLib update |
+| Picker screen | `ui/EmergencyUpdatesChatsController` (`R.id.controller_emergencyUpdatesChats`), opened from the row under the switch |
+
+### How it works
+
+```
+TDLib thread → Tdlib.processUpdate(context, update)
+                 └─ isUpdateSuppressedByEmergencyMode(update)
+                      ├─ switch off                → process as usual
+                      ├─ update is not chat-scoped → process as usual
+                      └─ chatId != 0
+                           ├─ chat is open (isChatOpen)     → process
+                           ├─ chat is in the whitelist      → process
+                           ├─ whitelist is empty            → process (not configured yet)
+                           └─ otherwise                     → drop the update, nothing happens
+```
+
+Everything happens before the `switch` of `processUpdate`, so a dropped update never reaches the
+chat list, the message storage, the notification previews or the media pipeline — there is exactly one
+place to audit, and no per-screen filtering.
+
+### Why nothing is lost
+
+* A chat is always allowed while the user is looking at it: `Tdlib.isChatOpen(chatId)` is set by
+  `OpenChat` (see `Tdlib.openChat`), which is sent before the chat screen loads its content.
+* On opening, the chat screen loads its history through `getChatHistory` and the chat itself through
+  `GetChat` (see `Tdlib.loadChats` / `Tdlib.chat(long, RunnableData)`), so a chat that was frozen for
+  hours shows the current state immediately, without waiting for any missed update.
+* Updates that are *not* chat-scoped (account, connection, calls, notification state) are never touched,
+  so the client keeps working normally.
+* `UpdateChatReadInbox`, `UpdateDeleteMessages`, `UpdateNotification*`, `UpdateMessageSendSucceeded`
+  are deliberately **not** filtered: unread counters, deletions and notifications stay correct, and
+  neither of them downloads media.
+
+### Decisions & edge cases
+
+* **Empty whitelist = everything is allowed.** Turning the switch on before choosing any chat must not
+  silently freeze the whole app.
+* **The whitelist is per account**, because chat identifiers are. The key is suffixed with `accountId`.
+* **The whitelist is applied immediately**, there is no save button: each row of the picker writes
+  through `EmergencyMode.setChatWhitelisted`, and *Select all / Deselect all* writes the whole array.
+* **Archived / hidden chats** are still listed in the picker: the list is the main chat list plus every
+  whitelisted chat that is not part of it.
+* **The picker loads no avatars**, only titles, so configuring the list costs no traffic by itself.
+
+### Honest limitations
+
+* TDLib still *delivers* the dropped updates over the wire (they are a few hundred bytes of metadata
+  each). There is no `SetChatPaused` in this TDLib version, so client-side filtering is the only option.
+  The real savings are the media, thumbnail and preview work that the dropped updates would trigger.
+* Notification previews are built from `UpdateNotification`, which is not filtered: if notifications are
+  enabled for an unselected chat, its notification text (and its small avatar) still arrive.
+* A frozen chat may briefly show its previous preview and position while its unread badge already
+  changed — this is expected: the preview is refreshed when the chat is opened.

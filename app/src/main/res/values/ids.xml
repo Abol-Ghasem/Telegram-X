@@ -235,6 +235,7 @@
 
   <item type="id" name="controller_chatSettings" />
   <item type="id" name="controller_emergencyMode" />
+  <item type="id" name="controller_emergencyUpdatesChats" />
   <item type="id" name="controller_privacySettings" />
   <item type="id" name="controller_sessions" />
   <item type="id" name="controller_websites" />
@@ -518,6 +519,9 @@
   <item type="id" name="btn_emergencyDisableStickerPanels" />
   <item type="id" name="btn_emergencyDisableReactionAnimations" />
   <item type="id" name="btn_emergencyDisableAutoplay" />
+  <item type="id" name="btn_emergencyUpdatesWhitelist" />
+  <item type="id" name="btn_emergencyUpdatesWhitelistChats" />
+  <item type="id" name="btn_emergencyUpdatesChat" />
   <item type="id" name="btn_devices" />
   <item type="id" name="btn_notificationSettings" />
   <item type="id" name="btn_callSettings" />

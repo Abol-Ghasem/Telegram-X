@@ -16,6 +16,7 @@ package org.thunderdog.challegram.config;
 
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.util.SparseArray;
 
 import androidx.annotation.AnyThread;
 import androidx.annotation.NonNull;
@@ -35,6 +36,8 @@ import org.thunderdog.challegram.tool.Screen;
 import org.thunderdog.challegram.tool.UI;
 import org.thunderdog.challegram.widget.AvatarView;
 import org.thunderdog.challegram.unsorted.Settings;
+
+import java.util.Arrays;
 
 import me.vkryl.core.BitwiseUtils;
 
@@ -67,7 +70,8 @@ public final class EmergencyMode {
     Settings.KEY_EMERGENCY_MODE_TEXT_ONLY,
     Settings.KEY_EMERGENCY_MODE_DISABLE_STICKER_PANELS,
     Settings.KEY_EMERGENCY_MODE_DISABLE_REACTION_ANIMATIONS,
-    Settings.KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY
+    Settings.KEY_EMERGENCY_MODE_DISABLE_AUTOPLAY,
+    Settings.KEY_EMERGENCY_MODE_UPDATES_WHITELIST
   };
 
   public static final int INDEX_DISABLE_PROFILE_PHOTOS = 0;
@@ -83,6 +87,7 @@ public final class EmergencyMode {
   public static final int INDEX_DISABLE_STICKER_PANELS = 10;
   public static final int INDEX_DISABLE_REACTION_ANIMATIONS = 11;
   public static final int INDEX_DISABLE_AUTOPLAY = 12;
+  public static final int INDEX_UPDATES_WHITELIST = 13;
 
   /**
    * Kind of remote content a file belongs to, see {@code ImageFile#setEmergencyKind(int)}
@@ -190,6 +195,132 @@ public final class EmergencyMode {
     return BitwiseUtils.hasFlag(flags, 1 << INDEX_DISABLE_AUTOPLAY);
   }
 
+  /**
+   * Only the chats from the whitelist are allowed to receive chat-scoped updates.
+   * Everything else (new messages, last message changes, content changes, typing actions, edits)
+   * is dropped before it reaches the rest of the app, so neither the chat list
+   * nor the media pipeline does any work for those chats until the user opens them.
+   * <p>
+   * An empty whitelist is treated as "not configured yet" and allows every chat,
+   * so turning the switch on cannot silently freeze the whole app.
+   */
+  @AnyThread
+  public static boolean isUpdatesWhitelistOnly () {
+    return BitwiseUtils.hasFlag(flags, 1 << INDEX_UPDATES_WHITELIST);
+  }
+
+  // Per-account whitelist of chats that are allowed to receive updates
+
+  private static final Object whitelistMutex = new Object();
+  /** Cached, sorted ascending, per account id. Guarded by {@link #whitelistMutex}. */
+  private static final SparseArray<long[]> whitelists = new SparseArray<>(1);
+
+  private static String whitelistKey (int accountId) {
+    return Settings.KEY_EMERGENCY_MODE_UPDATES_WHITELIST_CHATS + accountId;
+  }
+
+  private static long[] loadWhitelist (int accountId) {
+    long[] chatIds = Settings.instance().getLongArray(whitelistKey(accountId));
+    if (chatIds == null) {
+      chatIds = new long[0];
+    } else {
+      Arrays.sort(chatIds);
+    }
+    whitelists.put(accountId, chatIds);
+    return chatIds;
+  }
+
+  private static long[] whitelist (int accountId) {
+    long[] chatIds = whitelists.get(accountId);
+    return chatIds != null ? chatIds : loadWhitelist(accountId);
+  }
+
+  /** Sorted copy of the whitelist of the given account. */
+  @AnyThread
+  public static long[] getWhitelistedChats (int accountId) {
+    synchronized (whitelistMutex) {
+      return whitelist(accountId).clone();
+    }
+  }
+
+  @AnyThread
+  public static int getWhitelistedChatCount (int accountId) {
+    synchronized (whitelistMutex) {
+      return whitelist(accountId).length;
+    }
+  }
+
+  @AnyThread
+  public static boolean isChatWhitelisted (int accountId, long chatId) {
+    if (chatId == 0) {
+      return true;
+    }
+    synchronized (whitelistMutex) {
+      return Arrays.binarySearch(whitelist(accountId), chatId) >= 0;
+    }
+  }
+
+  @AnyThread
+  public static void setChatWhitelisted (int accountId, long chatId, boolean whitelisted) {
+    if (chatId == 0) {
+      return;
+    }
+    synchronized (whitelistMutex) {
+      final long[] current = whitelist(accountId);
+      final int index = Arrays.binarySearch(current, chatId);
+      final boolean present = index >= 0;
+      if (present == whitelisted) {
+        return;
+      }
+      final long[] updated;
+      if (whitelisted) {
+        updated = new long[current.length + 1];
+        System.arraycopy(current, 0, updated, 0, current.length);
+        updated[current.length] = chatId;
+        Arrays.sort(updated);
+      } else {
+        updated = new long[current.length - 1];
+        System.arraycopy(current, 0, updated, 0, index);
+        System.arraycopy(current, index + 1, updated, index, current.length - index - 1);
+      }
+      persistWhitelist(accountId, updated);
+    }
+  }
+
+  @AnyThread
+  public static void setWhitelistedChats (int accountId, @Nullable long[] chatIds) {
+    synchronized (whitelistMutex) {
+      final long[] updated = chatIds != null ? chatIds.clone() : new long[0];
+      Arrays.sort(updated);
+      persistWhitelist(accountId, updated);
+    }
+  }
+
+  private static void persistWhitelist (int accountId, long[] chatIds) {
+    whitelists.put(accountId, chatIds);
+    Settings.instance().putLongArray(whitelistKey(accountId), chatIds);
+  }
+
+  /**
+   * Whether a chat-scoped update of the given chat may be processed.
+   *
+   * @param chatIsOpen whether the user is currently looking at the chat (always allowed)
+   */
+  @AnyThread
+  public static boolean isChatUpdatesAllowed (int accountId, long chatId, boolean chatIsOpen) {
+    if (chatId == 0 || !isUpdatesWhitelistOnly()) {
+      return true;
+    }
+    if (chatIsOpen) {
+      return true;
+    }
+    synchronized (whitelistMutex) {
+      final long[] chatIds = whitelist(accountId);
+      // An empty whitelist means "not configured yet": allow everything
+      return chatIds.length == 0 || Arrays.binarySearch(chatIds, chatId) >= 0;
+    }
+  }
+
   // Per-file classification
 
   @AnyThread
@@ -265,6 +396,11 @@ public final class EmergencyMode {
     // Update the cached value first, so every thread sees the new state immediately
     flags = BitwiseUtils.setFlag(flags, flag, enabled);
     Settings.instance().putBoolean(settingsKey, enabled);
+    if (index == INDEX_UPDATES_WHITELIST) {
+      // Nothing to cancel or re-request: the chat whitelist is checked for every incoming update,
+      // and re-applying the other switches here would only cost avatar re-requests.
+      return;
+    }
     if (UI.inUiThread()) {
       apply();
     } else {

@@ -6142,4 +6142,12 @@
   <string name="EmergencyDisableReactionAnimationsInfo">Reaction animations and emoji statuses are neither downloaded nor displayed. Reactions fall back to a static image, and the lists of available reaction and status emoji are not requested.</string>
   <string name="EmergencyDisableAutoplay">Disable autoplay of GIFs</string>
   <string name="EmergencyDisableAutoplayInfo">GIFs and animations are not downloaded or played automatically: only their static preview is shown. Tap a GIF to open and play it on demand.</string>
+  <string name="EmergencyUpdatesWhitelist">Update only selected chats</string>
+  <string name="EmergencyUpdatesWhitelistInfo">Chats outside this list receive no updates at all: no new messages, no preview changes, no media downloads. They stay frozen until you open them, and pick up automatically from the server once you do. While the list is empty, every chat updates as usual.</string>
+  <string name="EmergencyUpdatesWhitelistChats">Chats that receive updates</string>
+  <string name="EmergencyUpdatesWhitelistNone">Not set: all chats update</string>
+  <string name="EmergencyUpdatesWhitelistValue">%1$s chats</string>
+  <string name="EmergencyUpdatesWhitelistPickerInfo">Selected chats keep receiving new messages. Everything else stays frozen until you open it.</string>
+  <string name="EmergencyUpdatesWhitelistEmpty">No chats yet. Start a chat once to see it here.</string>
+  <string name="EmergencyUpdatesWhitelistAll">All chats selected</string>
 </resources>
